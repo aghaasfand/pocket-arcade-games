@@ -4,12 +4,14 @@
 'use strict';
 var EB = window.EB = window.EB || {};
 var TAU = Math.PI * 2, STEP = 1 / 120;
-var CFG = EB.CFG = {R0:380, Rbase:250, Rstep:26, hitW:130, ballR:19, eyeR:13, base:420, hitAdd:24, maxSpeed:1300, creep:11, rot:0.14};
+var CFG = EB.CFG = {R0:380, Rbase:250, Rstep:26, hitW:130, ballR:19, eyeR:13, base:430, hitAdd:20, maxSpeed:1150, creep:16, rot:0.14, stoneT:0.85, shatterT:0.7, detachT:0.42, burstD:150, disT:0.8};
 var COLORS = ['#ff2a2a','#1f3bff','#ffee00','#00a000','#00e5ff','#a0009f','#ff8a1f','#ff4fa3'];
 var DARKTXT = [0,0,1,0,1,0,1,0];
 var SHAPES = ['box','tri','box','tri','tri','box','tri','box'];
 var NAMES = ['Sara','Ali','Zara','Bilal','Hina','Omar','Noor','Hamza'];
 var JIT = [0, 0.04, -0.03, 0.02, -0.05, 0.03, -0.02, 0.04];       // lopsided arena
+function hook(n, g, pl){ var h = EB.hooks; if (h && h[n]) h[n](g, pl); }
+var JAG = [1, 0.7, 0.95, 0.65, 0.85];
 function lerp(a, b, f){ return a + (b - a) * f; }
 function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
 
@@ -43,7 +45,7 @@ function savePrefs(){ try { localStorage.setItem('eyeball-prefs', JSON.stringify
 /* ---------- layout ---------- */
 var W = 0, H = 0, dpr = 1, s = 1, cx = 0, cy = 0, ui = {u:1, cols:4, rows:2, chipW:100, chipH:40, gap:8, hudH:80};
 var sprites = {};
-function Rfor(n){ return Math.min(CFG.R0, CFG.Rbase + (Math.max(3, n) - 3) * CFG.Rstep); }
+function Rfor(n, box){ return box ? 300 : Math.min(CFG.R0, CFG.Rbase + (Math.max(3, n) - 3) * CFG.Rstep); }
 function layout(){
   var n = EB.game ? EB.game.players.length : 8;
   ui.u = clamp(Math.min(W / 1280, H / 720), 0.6, 1.6);
@@ -79,9 +81,47 @@ function buildSprite(shape, color, scale){
   path(); g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 2.5; g.lineJoin = 'round'; g.stroke();
   return {c:c, ox:ox, oy:oy, uw:c.width / scale, uh:c.height / scale};
 }
+var stoneSprites = {}, CRACKS = {};
+function rng(seed){ var a = seed; return function(){ a = (a * 1664525 + 1013904223) % 4294967296; return a / 4294967296; }; }
+function buildStone(shape, scale){
+  var spr = buildSprite(shape, '#8b8b97', scale), P = PIECES[shape], g = spr.c.getContext('2d'), pts = P.pts, i, r = rng(shape === 'box' ? 7 : 19);
+  g.setTransform(scale, 0, 0, scale, spr.ox * scale, spr.oy * scale);
+  g.save(); g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); g.clip();
+  for (i = 0; i < 16; i++){ g.fillStyle = r() < 0.5 ? 'rgba(40,40,55,0.13)' : 'rgba(255,255,255,0.10)'; g.beginPath(); g.arc((r() - 0.5) * P.w, -P.inw + r() * (P.h + P.inw), 6 + r() * 8, 0, TAU); g.fill(); }
+  for (i = 0; i < 190; i++){ g.fillStyle = r() < 0.5 ? 'rgba(60,60,75,0.55)' : 'rgba(205,205,220,0.5)'; g.beginPath(); g.arc((r() - 0.5) * P.w, -P.inw + r() * (P.h + P.inw), 0.8 + r() * 1.9, 0, TAU); g.fill(); }
+  g.restore();
+  return spr;
+}
+function genCracks(shape){
+  var r = rng(shape === 'box' ? 11 : 23), P = PIECES[shape], out = [], i, j, k;
+  for (i = 0; i < 7; i++){
+    var x = (r() - 0.5) * P.w * 0.3, y = P.h * 0.25 + (r() - 0.5) * 20, a = (i / 7) * TAU + r() * 0.6, c = [x, y], n = 5 + Math.floor(r() * 3);
+    for (j = 0; j < n; j++){ a += (r() - 0.5) * 1.1; x += Math.cos(a) * (16 + r() * 14); y += Math.sin(a) * (16 + r() * 14); c.push(x, y); }
+    out.push({p:c, d:i * 0.07});
+    if (r() < 0.8){ var b = 2 + Math.floor(r() * 2), bx = c[b * 2], by = c[b * 2 + 1], ba = a + (r() < 0.5 ? 1 : -1) * (0.7 + r() * 0.5), bc = [bx, by];
+      for (k = 0; k < 3; k++){ ba += (r() - 0.5) * 0.9; bx += Math.cos(ba) * (12 + r() * 10); by += Math.sin(ba) * (12 + r() * 10); bc.push(bx, by); }
+      out.push({p:bc, d:i * 0.07 + 0.22}); }
+  }
+  return out;
+}
+function drawCracks(shape, p){
+  var P = PIECES[shape], pts = P.pts, C = CRACKS[shape], i, j;
+  ctx.save(); ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (j = 1; j < pts.length; j++) ctx.lineTo(pts[j][0], pts[j][1]); ctx.closePath(); ctx.clip();
+  ctx.strokeStyle = '#1f1f28'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
+  for (i = 0; i < C.length; i++){
+    var c = C[i].p, n = c.length / 2, q = (p - C[i].d) / (1 - C[i].d); if (q <= 0) continue; if (q > 1) q = 1;
+    var reach = q * (n - 1), full = Math.floor(reach);
+    ctx.moveTo(c[0], c[1]);
+    for (j = 1; j <= full && j < n; j++) ctx.lineTo(c[j * 2], c[j * 2 + 1]);
+    if (full < n - 1){ var f = reach - full; ctx.lineTo(c[full * 2] + (c[full * 2 + 2] - c[full * 2]) * f, c[full * 2 + 1] + (c[full * 2 + 3] - c[full * 2 + 1]) * f); }
+  }
+  ctx.stroke(); ctx.restore();
+}
+CRACKS.box = genCracks('box'); CRACKS.tri = genCracks('tri');
 function buildSprites(){
-  sprites = {}; var sc = dpr * s;
+  sprites = {}; stoneSprites = {}; var sc = dpr * s;
   for (var i = 0; i < 8; i++) sprites[i] = buildSprite(SHAPES[i], COLORS[i], sc);
+  stoneSprites.box = buildStone('box', sc); stoneSprites.tri = buildStone('tri', sc);
 }
 function resize(){
   dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -96,23 +136,24 @@ function resize(){
 function newMatch(o){
   var total = o.total, i;
   var g = {T:0, state:'count', cd:2.4, endT:0, rot:0, R:0, speed:CFG.base, players:[], sides:[], order:[], alive:total,
-    toast:null, winner:null, attract:!!o.attract, human:!!o.human, overAt:0,
-    ball:{x:0, y:0, vx:0, vy:0, fly:false, flyT:0, show:false, r:CFG.ballR, tr:new Float32Array(16), tp:0, tt:0, bl:{start:-9, next:4}},
+    toast:null, winner:null, attract:!!o.attract, human:!!o.human, overAt:0, miss:null, box:total === 2, burstT:-9, parts:[],
+    ball:{x:0, y:0, vx:0, vy:0, fly:false, flyT:0, out:false, outT:0, show:false, r:CFG.ballR, tr:new Float32Array(16), tp:0, tt:0, bl:{start:-9, next:4}},
     vx:new Float32Array(10), vy:new Float32Array(10), tx:new Float32Array(10), ty:new Float32Array(10),
     inx:new Float32Array(10), iny:new Float32Array(10), len:new Float32Array(10)};
   for (i = 0; i < total; i++){
     var human = (i === 0 && o.human);
     var ctl = human ? new EB.Human(0) : new EB.Bot(o.diff);
-    g.players.push({slot:i, name:human ? 'You' : NAMES[i], color:COLORS[i], shape:SHAPES[i], eyes:2, out:false, t:0.5, hurt:0, fade:1, sc:1,
+    g.players.push({slot:i, name:human ? 'You' : NAMES[i], color:COLORS[i], shape:SHAPES[i], eyes:2, out:false, stone:0, stoneT:0, shT:0, t:0.5, hurt:0, fade:1, sc:1,
       si:i, place:0, ctl:ctl, speed:ctl.speed, human:human,
       bl:[{start:-9, next:0.6 + Math.random() * 3.5}, {start:-9, next:0.6 + Math.random() * 3.5}],
       px:0, py:0, tx:1, ty:0, ox:0, oy:-1});
   }
-  function side(p, k){ return {pl:p, phi:0, tgt:0, jit:JIT[k % 8], col:false}; }
+  function side(p, k){ var j = total === 2 ? 0 : JIT[k % 8]; return {pl:p, phi:0, tgt:0, jit:j, jt:j, col:false, flash:0, hp:0, dis:0, dd:0}; }
   if (total === 2){ g.sides = [side(g.players[0], 0), side(null, 1), side(g.players[1], 2), side(null, 3)]; }
   else for (i = 0; i < total; i++) g.sides.push(side(g.players[i], i));
   g.rot = Math.PI / 2 - Math.PI / g.sides.length;
-  g.R = Rfor(g.sides.length);
+  g.R = Rfor(g.sides.length, g.box);
+  for (i = 0; i < 96; i++) g.parts.push({on:0, k:0, x:0, y:0, vx:0, vy:0, l:0, ml:1, s:1, c:'#fff', a:0, va:0});
   geom(g, 0, true);
   return g;
 }
@@ -126,14 +167,14 @@ function geom(g, dt, snap){
     var nt = TAU; for (j = i + 1; j < n; j++) if (!S[j].col){ nt = S[j].tgt; break; }
     S[i].tgt = nt;
   }
-  var f = Math.min(1, dt * 5);
+  var f = Math.min(1, dt * 3.5);
   for (i = 0; i < n; i++){
-    var sd = S[i];
-    if (snap) sd.phi = sd.tgt; else { sd.phi += (sd.tgt - sd.phi) * f; if (Math.abs(sd.tgt - sd.phi) < 0.0015) sd.phi = sd.tgt; }
+    var sd = S[i]; sd.jit += (sd.jt - sd.jit) * (snap ? 1 : f);
+    if (snap) sd.phi = sd.tgt; else { sd.phi += (sd.tgt - sd.phi) * f; if (Math.abs(sd.tgt - sd.phi) < (sd.col ? 0.012 : 0.0015)) sd.phi = sd.tgt; }
   }
-  for (i = n - 1; i >= 0; i--) if (S[i].col && S[i].phi === S[i].tgt) S[i].pl.fade = 0, S.splice(i, 1);   // finished collapsing
+  for (i = n - 1; i >= 0; i--) if (S[i].col){ var nph = (i + 1 < S.length) ? S[i + 1].phi : S[0].phi + TAU; if (nph - S[i].phi < 0.012){ if (S[i].pl) S[i].pl.fade = 0; S.splice(i, 1); } }   // gone once its two corners have met   // finished collapsing
   n = S.length;
-  g.R += (Rfor(active) - g.R) * (snap ? 1 : Math.min(1, dt * 3));
+  g.R += (Rfor(active, g.box) - g.R) * (snap ? 1 : Math.min(1, dt * 3));
   var a, r;
   for (i = 0; i < n; i++){
     a = S[i].phi + g.rot; r = g.R * (1 + S[i].jit);
@@ -167,32 +208,133 @@ function spot(pl, u, v){ var k = pl.sc; spotOut.x = pl.px + (pl.tx * u + pl.ox *
 function launchCenter(g){
   var b = g.ball, a = Math.random() * TAU;
   b.x = 0; b.y = 0; g.speed = CFG.base; b.vx = Math.cos(a) * g.speed; b.vy = Math.sin(a) * g.speed;
-  b.fly = false; b.show = true; resetTrail(b);
+  b.fly = false; b.out = false; b.show = true; resetTrail(b);
 }
 function resetTrail(b){ for (var i = 0; i < 8; i++){ b.tr[i * 2] = b.x; b.tr[i * 2 + 1] = b.y; } }
 
-function miss(g, pl){
-  var P = PIECES[pl.shape], b = g.ball;
-  var e = P.e2[pl.eyes === 2 ? 1 : 0];
-  var p = spot(pl, e[0], e[1]);
-  pl.eyes--; pl.hurt = 0.45;
-  b.x = p.x; b.y = p.y;
-  var a = Math.atan2(-b.y, -b.x) + (Math.random() - 0.5) * 0.7;
-  g.speed = Math.max(CFG.base, g.speed * 0.75);
-  b.vx = Math.cos(a) * g.speed; b.vy = Math.sin(a) * g.speed;
-  b.fly = true; b.flyT = 0; resetTrail(b);
-  g.toast = {text:pl.name + (pl.eyes > 0 ? ' lost an eye!' : ' is out!'), color:pl.color, t:1.8};
-  g.lastLossT = g.T; g.pop = {x:b.x, y:b.y, c:pl.color, t:0};
-  if (pl.eyes <= 0){
-    pl.out = true; pl.outAt = g.T; pl.place = g.alive; g.alive--; g.order.push(pl);
-    var active = 0; for (var i = 0; i < g.sides.length; i++) if (!g.sides[i].col) active++;
-    if (active > 3) g.sides[pl.si].col = true;                      // side disappears, arena gets one side fewer
-    if (g.alive === 1){
-      for (i = 0; i < g.players.length; i++) if (!g.players[i].out) g.winner = g.players[i];
-      g.winner.place = 1; g.state = 'ending'; g.endT = 1.6;
-    }
+/* ---------- particles ---------- */
+function spawn(g, k, x, y, vx, vy, life, size, c, va){
+  var P = g.parts;
+  for (var i = 0; i < P.length; i++){ var p = P[i]; if (!p.on){ p.on = 1; p.k = k; p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.l = life; p.ml = life; p.s = size; p.c = c; p.a = Math.random() * TAU; p.va = va || 0; return p; } }
+  return null;
+}
+function updateParts(g, dt){
+  var P = g.parts;
+  for (var i = 0; i < P.length; i++){
+    var p = P[i]; if (!p.on) continue;
+    p.l -= dt; if (p.l <= 0){ p.on = 0; continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.va * dt;
+    if (p.k === 1) p.vy += 760 * dt;
+    else if (p.k === 0){ var dr = 1 - 2.2 * dt; p.vx *= dr; p.vy *= dr; }
   }
-  if (EB.hooks && EB.hooks.onLoss) EB.hooks.onLoss(g, pl);
+}
+function drawParts(g){
+  var P = g.parts, i, j, p, f;
+  for (i = 0; i < P.length; i++){
+    p = P[i]; if (!p.on) continue; f = p.l / p.ml;
+    if (p.k === 0){ ctx.globalAlpha = f; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.s * (0.4 + 0.6 * f), 0, TAU); ctx.fill(); }
+    else if (p.k === 1){
+      ctx.globalAlpha = Math.min(1, p.l / 0.3); ctx.fillStyle = p.c; ctx.beginPath();
+      for (j = 0; j < 5; j++){ var aa = p.a + j * 1.2566, rr = p.s * JAG[j]; if (j) ctx.lineTo(p.x + Math.cos(aa) * rr, p.y + Math.sin(aa) * rr); else ctx.moveTo(p.x + Math.cos(aa) * rr, p.y + Math.sin(aa) * rr); }
+      ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(30,30,42,0.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+    } else { ctx.globalAlpha = f; ctx.strokeStyle = p.c; ctx.lineWidth = 2 + 4 * f; ctx.beginPath(); ctx.arc(p.x, p.y, p.s + (1 - f) * 56, 0, TAU); ctx.stroke(); }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ---------- a miss: ball flies off-stage and bursts -> the player's eye detaches -> it rolls in as the new ball ---------- */
+function startMiss(g, pl){
+  var b = g.ball;
+  b.out = true; b.outT = 0;
+  g.miss = {pl:pl, ph:0, t:0, idx:0};
+  g.lastLossT = g.T;
+  hook('onLoss', g, pl);
+}
+function burst(g){
+  var b = g.ball, pl = g.miss.pl, i, a, sp;
+  for (i = 0; i < 18; i++){ a = Math.random() * TAU; sp = 120 + Math.random() * 360; spawn(g, 0, b.x, b.y, Math.cos(a) * sp, Math.sin(a) * sp, 0.45 + Math.random() * 0.4, 3 + Math.random() * 4.5, i % 5 === 0 ? '#12102e' : '#ffffff', 0); }
+  for (i = 0; i < 7; i++){ a = Math.random() * TAU; sp = 80 + Math.random() * 260; spawn(g, 0, b.x, b.y, Math.cos(a) * sp, Math.sin(a) * sp, 0.4 + Math.random() * 0.3, 4 + Math.random() * 3, pl.color, 0); }
+  spawn(g, 2, b.x, b.y, 0, 0, 0.5, 16, '#ffffff', 0); spawn(g, 2, b.x, b.y, 0, 0, 0.38, 8, pl.color, 0);
+  b.show = false; b.out = false; g.miss.ph = 1; g.miss.t = 0; g.burstT = g.T;
+  hook('onBurst', g, pl);
+}
+function detachLift(q){ return 36 * q * q * (3 - 2 * q); }
+function missStep(g, dt){
+  var m = g.miss, pl = m.pl, b = g.ball;
+  m.t += dt;
+  if (m.ph === 1){
+    if (m.t >= 0.2){                                              // the eye comes loose: one eye leaves the body
+      m.idx = pl.eyes === 2 ? 1 : 0; pl.eyes--; pl.hurt = 0.45; m.ph = 2; m.t = 0;
+      g.toast = {text:pl.name + (pl.eyes > 0 ? ' lost an eye!' : ' is out!'), color:pl.color, t:1.8};
+      if (pl.eyes <= 0) eliminate(g, pl);
+      hook('onDetach', g, pl);
+    }
+  } else if (m.ph === 2 && m.t >= CFG.detachT){                   // it rolls into the arena as the new ball (serve: speed resets)
+    var e = PIECES[pl.shape].e2[m.idx], p = spot(pl, e[0], e[1] + detachLift(1));
+    b.x = p.x; b.y = p.y;
+    var a = Math.atan2(-b.y, -b.x) + (Math.random() - 0.5) * 0.7;
+    g.speed = CFG.base; b.vx = Math.cos(a) * g.speed; b.vy = Math.sin(a) * g.speed;
+    b.fly = true; b.flyT = 0; b.out = false; b.show = true; resetTrail(b);
+    spawn(g, 2, b.x, b.y, 0, 0, 0.35, 10, pl.color, 0);
+    g.miss = null;
+    hook('onLaunch', g, pl);
+  }
+}
+
+/* ---------- elimination: stone -> shatter -> side goes away -> arena shrinks (2 left = box) ---------- */
+function eliminate(g, pl){
+  pl.out = true; pl.place = g.alive; g.alive--; g.order.push(pl); pl.stone = 1; pl.stoneT = 0; pl.disT = 0;
+  if (g.alive === 1){
+    for (var i = 0; i < g.players.length; i++) if (!g.players[i].out) g.winner = g.players[i];
+    g.winner.place = 1; g.state = 'ending'; g.endT = 2.7;
+  }
+  hook('onOut', g, pl);
+}
+var STONES = ['#8d8d99', '#74747f', '#a4a4b0', '#62626d'];
+function shatter(g, pl){
+  var P = PIECES[pl.shape], i, u, v, x, y, a, sp;
+  for (i = 0; i < 15; i++){
+    u = (Math.random() - 0.5) * P.w * 0.6; v = -4 + Math.random() * P.h * 0.8;
+    x = pl.px + pl.tx * u + pl.ox * v; y = pl.py + pl.ty * u + pl.oy * v;
+    sp = 80 + Math.random() * 300;
+    spawn(g, 1, x, y, pl.ox * sp + pl.tx * (Math.random() - 0.5) * 340, pl.oy * sp + pl.ty * (Math.random() - 0.5) * 340 - 80, 0.9 + Math.random() * 0.6, 7 + Math.random() * 10, STONES[i & 3], (Math.random() - 0.5) * 14);
+  }
+  for (i = 0; i < 9; i++){ a = Math.random() * TAU; sp = 40 + Math.random() * 140; u = (Math.random() - 0.5) * P.w * 0.5; v = Math.random() * P.h * 0.6;
+    spawn(g, 0, pl.px + pl.tx * u + pl.ox * v, pl.py + pl.ty * u + pl.oy * v, Math.cos(a) * sp, Math.sin(a) * sp, 0.5 + Math.random() * 0.4, 6 + Math.random() * 6, '#b9b9c6', 0); }
+  spawn(g, 2, pl.px + pl.ox * 30, pl.py + pl.oy * 30, 0, 0, 0.45, 20, '#b9b9c6', 0);
+  pl.stone = 2; pl.shT = 0; pl.fade = 0;
+  hook('onShatter', g, pl);
+}
+function dissolveStep(g, pl, dt){                                 // the wall crumbles away from its two ends toward the middle
+  var sd = g.sides[pl.si]; if (!sd || sd.pl !== pl) return;
+  var q = Math.min(1, pl.disT / CFG.disT); sd.dis = q;
+  if (Math.random() < dt * 80){
+    var i = pl.si, j = (i + 1) % g.sides.length, t = Math.random() < 0.5 ? q * 0.5 : 1 - q * 0.5, L = g.len[i];
+    var x = g.vx[i] + g.tx[i] * L * t, y = g.vy[i] + g.ty[i] * L * t, sp = 30 + Math.random() * 90;
+    spawn(g, 1, x, y, -g.inx[i] * sp + g.tx[i] * (Math.random() - 0.5) * 70, -g.iny[i] * sp + g.ty[i] * (Math.random() - 0.5) * 70, 0.6 + Math.random() * 0.5, 4 + Math.random() * 5, STONES[(Math.random() * 4) | 0], (Math.random() - 0.5) * 12);
+  }
+}
+function removeSide(g, pl){
+  pl.stone = 4;
+  var active = 0, i; for (i = 0; i < g.sides.length; i++) if (!g.sides[i].col) active++;
+  if (g.alive > 2 && active > 3 && !g.box && g.sides[pl.si] && g.sides[pl.si].pl === pl) g.sides[pl.si].col = true;   // side goes away, arena shrinks
+}
+function mkWall(phi){ return {pl:null, phi:phi, tgt:0, jit:0, jt:0, col:false, flash:0, hp:0, dis:0, dd:0}; }
+function toBox(g){                                                // 2 left: square stage, players on opposite sides, two solid walls
+  var S = g.sides, n = S.length, i, a = -1, bi = -1;
+  for (i = 0; i < n; i++){ var pl = S[i].pl; if (!S[i].col && pl && !pl.out){ if (a < 0) a = i; else bi = i; } }
+  if (a < 0 || bi < 0) return;
+  var qSide = S[bi], p0 = S[a].phi, R = [];
+  for (i = 0; i < n; i++){ var sd = S[(a + i) % n]; var ph = sd.phi - p0; if (ph < 0) ph += TAU; sd.phi = ph; R.push(sd); }
+  g.rot += p0;
+  var qi = R.indexOf(qSide), keepA = -1, keepB = -1, j;
+  for (j = 1; j < qi; j++) if (!R[j].col){ if (keepA < 0) keepA = j; else R[j].col = true; }
+  for (j = qi + 1; j < R.length; j++) if (!R[j].col){ if (keepB < 0) keepB = j; else R[j].col = true; }
+  if (keepB < 0) R.push(mkWall(TAU));
+  if (keepA < 0) R.splice(qi, 0, mkWall(R[qi].phi));
+  for (j = 0; j < R.length; j++){ R[j].jt = 0; if (R[j].dis > 0) R[j].dd = -1; }
+  g.sides = R; g.box = true;
+  hook('onBox', g, null);
 }
 
 function reflect(b, nx, ny, vn){ b.vx -= 2 * vn * nx; b.vy -= 2 * vn * ny; }
@@ -200,13 +342,20 @@ function ballStep(g, dt){
   var b = g.ball, S = g.sides, n = S.length, i;
   b.x += b.vx * dt; b.y += b.vy * dt;
   b.tt += dt; if (b.tt > 0.03){ b.tt = 0; b.tp = (b.tp + 1) & 7; b.tr[b.tp * 2] = b.x; b.tr[b.tp * 2 + 1] = b.y; }
+  if (b.out){                                                      // the missed ball keeps flying past the side, off the stage
+    b.outT += dt;
+    var mp = g.miss.pl, msi = mp.si;
+    var dd = (b.x - g.vx[msi]) * g.inx[msi] + (b.y - g.vy[msi]) * g.iny[msi];
+    if (dd < -CFG.burstD || b.outT > 1.2) burst(g);
+    return;
+  }
   if (b.fly){                                                      // a freshly lost eye flies in; no collisions until it is inside
     b.flyT += dt; var inside = true;
     for (i = 0; i < n; i++){ if (S[i].col) continue; if ((b.x - g.vx[i]) * g.inx[i] + (b.y - g.vy[i]) * g.iny[i] < b.r + 4){ inside = false; break; } }
     if (inside || b.flyT > 1.5) b.fly = false;
     return;
   }
-  var canMiss = g.state === 'play';
+  var canMiss = g.state === 'play' && !g.miss;
   for (i = 0; i < n; i++){
     if (S[i].col) continue;
     var L = g.len[i]; if (L < 5) continue;
@@ -233,11 +382,11 @@ function ballStep(g, dt){
         }
         continue;
       }
-      if (pr > -b.r && pr < L + b.r && d < -b.r * 1.3){ miss(g, pl); return; }
+      if (pr > -b.r && pr < L + b.r && d < -b.r * 1.3){ startMiss(g, pl); return; }
       continue;
     }
     if (vn < 0 && pr > -b.r * 0.5 && pr < L + b.r * 0.5){            // wall (or a side that is already out)
-      reflect(b, g.inx[i], g.iny[i], vn);
+      reflect(b, g.inx[i], g.iny[i], vn); S[i].flash = 1; S[i].hp = pr;
       b.x += g.inx[i] * (b.r - d); b.y += g.iny[i] * (b.r - d);
     }
   }
@@ -257,33 +406,40 @@ function blinkAmt(e, T){ var d = T - e.start; return (d >= 0 && d < 0.17) ? Math
 
 function step(g, dt){
   g.T += dt;
-  var i, pl;
+  var i, pl, pend = 0;
   g.rot += CFG.rot * (1 + (8 - g.alive) * 0.06) * dt;
   geom(g, dt, false);
   for (i = 0; i < g.players.length; i++){
     pl = g.players[i];
     if (pl.hurt > 0) pl.hurt -= dt;
-    if (pl.out){ pl.fade = Math.max(0, pl.fade - dt * 1.6); }
-    else {
+    if (pl.out){
+      if (pl.stone === 1){ pl.stoneT += dt; if (pl.stoneT >= CFG.stoneT) shatter(g, pl); }
+      else if (pl.stone === 2){ pl.shT += dt; if (pl.shT >= CFG.shatterT){ pl.stone = 3; pl.disT = 0; hook('onDissolve', g, pl); } }
+      else if (pl.stone === 3){ pl.disT += dt; dissolveStep(g, pl, dt); if (pl.disT >= CFG.disT) removeSide(g, pl); }
+      if (pl.stone < 4) pend++;
+    } else {
       var L = g.len[pl.si];
       if (L > 1) pl.t += pl.ctl.axis(pl, g, dt) * pl.speed * dt / L;
     }
     pl.sc = (pl.out ? pl.fade : 1) * (1 + (pl.hurt > 0 ? 0.14 * Math.sin(Math.PI * pl.hurt / 0.45) : 0));
     updateBlink(pl, g.T);
   }
-  if (g.pop){ g.pop.t += dt; if (g.pop.t > 0.5) g.pop = null; }
+  for (i = 0; i < g.sides.length; i++){ var sdd = g.sides[i]; if (sdd.flash > 0) sdd.flash -= dt * 3.2; if (sdd.dd < 0){ sdd.dis -= dt * 1.6; if (sdd.dis <= 0){ sdd.dis = 0; sdd.dd = 0; } } }
+  if (g.alive === 2 && !g.box && pend === 0) toBox(g);
+  updateParts(g, dt);
   if (g.toast){ g.toast.t -= dt; if (g.toast.t <= 0) g.toast = null; }
+  if (g.miss) missStep(g, dt);
   var b = g.ball;
   if (g.state === 'count'){
     g.cd -= dt;
     if (g.cd <= 0){ g.state = 'play'; launchCenter(g); }
   } else if (b.show){
-    if (g.state === 'play') g.speed = Math.min(CFG.maxSpeed, g.speed + CFG.creep * dt);
+    if (g.state === 'play' && !g.miss) g.speed = Math.min(CFG.maxSpeed, g.speed + CFG.creep * dt);   // keeps speeding up until the next miss
     var sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy) || 1;
-    if (Math.abs(sp - g.speed) > 1 && !b.fly){ b.vx *= g.speed / sp; b.vy *= g.speed / sp; }
+    if (Math.abs(sp - g.speed) > 1 && !b.fly && !b.out){ b.vx *= g.speed / sp; b.vy *= g.speed / sp; }
     ballStep(g, dt);
-    if (g.state === 'ending'){ g.endT -= dt; if (g.endT <= 0){ g.state = 'over'; g.overAt = g.T; onOver(g); } }
   }
+  if (g.state === 'ending'){ g.endT -= dt; if (g.endT <= 0){ g.state = 'over'; g.overAt = g.T; onOver(g); } }
 }
 
 /* ---------- drawing ---------- */
@@ -317,11 +473,17 @@ function render(g, menuMode){
   // paddles (behind the arena, peeking out)
   for (i = 0; i < g.players.length; i++){
     pl = g.players[i];
-    if (pl.fade <= 0.01 || (pl.out && g.sides[pl.si] === undefined)) continue;
-    var spr = sprites[pl.slot], sc = pl.sc;
-    ctx.globalAlpha = pl.out ? pl.fade : 1;
-    ctx.setTransform(wa * pl.tx * sc, wa * pl.ty * sc, wa * pl.ox * sc, wa * pl.oy * sc, wa * pl.px + we, wa * pl.py + wf);
+    if (pl.fade <= 0.01) continue;
+    var spr = sprites[pl.slot], sc = pl.sc, stP = pl.stone === 1 ? pl.stoneT / CFG.stoneT : 0, shk = 0;
+    if (stP > 0.7) shk = Math.sin(g.T * 90) * (stP - 0.7) * 9;
+    ctx.globalAlpha = 1;
+    ctx.setTransform(wa * pl.tx * sc, wa * pl.ty * sc, wa * pl.ox * sc, wa * pl.oy * sc, wa * (pl.px + pl.tx * shk) + we, wa * (pl.py + pl.ty * shk) + wf);
     ctx.drawImage(spr.c, -spr.ox, -spr.oy, spr.uw, spr.uh);
+    if (stP > 0){
+      var ss = stoneSprites[pl.shape];
+      ctx.globalAlpha = Math.min(1, stP * 1.7); ctx.drawImage(ss.c, -ss.ox, -ss.oy, ss.uw, ss.uh); ctx.globalAlpha = 1;
+      if (stP > 0.12) drawCracks(pl.shape, Math.min(1, (stP - 0.12) / 0.8));
+    }
     if (pl.hurt > 0){ ctx.globalAlpha = 0.55 * pl.hurt / 0.45; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(spr.c, -spr.ox, -spr.oy, spr.uw, spr.uh); ctx.globalCompositeOperation = 'source-over'; }
   }
   ctx.globalAlpha = 1;
@@ -331,6 +493,29 @@ function render(g, menuMode){
   ctx.fillStyle = '#463c8c'; ctx.beginPath(); ctx.moveTo(g.vx[0], g.vy[0]);
   for (i = 1; i < n; i++) ctx.lineTo(g.vx[i], g.vy[i]);
   ctx.closePath(); ctx.fill();
+  // solid walls: pale rim + hit flash
+  ctx.lineCap = 'round';
+  for (i = 0; i < n; i++){
+    var sd = g.sides[i]; if (sd.col) continue;
+    var jn = (i + 1) % n, isWall = !sd.pl || (sd.pl.out && sd.pl.stone >= 2);
+    if (isWall && sd.dis < 0.98){
+      var d0 = sd.dis * 0.5, d1 = 1 - d0, ax = g.vx[i], ay = g.vy[i], bx = g.vx[jn] - ax, by = g.vy[jn] - ay;
+      ctx.strokeStyle = 'rgba(200,190,255,' + (0.5 * (1 - sd.dis * 0.5)).toFixed(2) + ')'; ctx.lineWidth = 7 * (1 - 0.6 * sd.dis);
+      ctx.beginPath(); ctx.moveTo(ax + bx * d0, ay + by * d0); ctx.lineTo(ax + bx * d1, ay + by * d1); ctx.stroke();
+    }
+    if (sd.flash > 0){
+      var h0 = clamp(sd.hp - 70, 0, g.len[i]), h1 = clamp(sd.hp + 70, 0, g.len[i]);
+      ctx.globalAlpha = Math.min(1, sd.flash); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 11;
+      ctx.beginPath(); ctx.moveTo(g.vx[i] + g.tx[i] * h0, g.vy[i] + g.ty[i] * h0); ctx.lineTo(g.vx[i] + g.tx[i] * h1, g.vy[i] + g.ty[i] * h1); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  }
+  // corners of a vanishing side glow while they slide together
+  for (i = 0; i < n; i++){
+    if (!g.sides[i].col) continue;
+    var cj = (i + 1) % n, cl = Math.min(1, g.len[i] / 120);
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.35 + 0.5 * cl).toFixed(2) + ')';
+    ctx.beginPath(); ctx.arc(g.vx[i], g.vy[i], 5 + 4 * cl, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.arc(g.vx[cj], g.vy[cj], 5 + 4 * cl, 0, TAU); ctx.fill();
+  }
   // eyes on the edge of every shape
   var b = g.ball, lx = b.show ? b.x : 0, ly = b.show ? b.y : 0, er = CFG.eyeR;
   for (i = 0; i < g.players.length; i++){
@@ -341,6 +526,13 @@ function render(g, menuMode){
       var p = spot(pl, E[j][0], E[j][1]);
       eye(p.x, p.y, er * pl.sc, Math.atan2(ly - p.y, lx - p.x), blinkAmt(pl.bl[j], g.T));
     }
+  }
+  // the lost eye comes loose from the border and swells into the new ball
+  if (g.miss && g.miss.ph === 2){
+    var dm = g.miss, dp = dm.pl, dq = Math.min(1, dm.t / CFG.detachT), de = PIECES[dp.shape].e2[dm.idx];
+    var dpos = spot(dp, de[0], de[1] + detachLift(dq));
+    var wob = Math.sin(g.T * 70) * 2.2 * (1 - dq);
+    eye(dpos.x + dp.tx * wob, dpos.y + dp.ty * wob, er + (CFG.ballR - er) * dq * dq + 3 * Math.sin(Math.PI * dq), Math.atan2(-dpos.y, -dpos.x), 0);
   }
   // burst where the eye popped out
   if (g.pop){
@@ -362,6 +554,7 @@ function render(g, menuMode){
     var pulse = 1 + 0.08 * Math.sin(g.T * 8);
     eye(0, 0, CFG.ballR * pulse, g.T * 2, blinkAmt(b.bl, g.T));
   }
+  drawParts(g);
   // screen space
   ctx.setTransform(k, 0, 0, k, 0, 0);
   var u = ui.u;
