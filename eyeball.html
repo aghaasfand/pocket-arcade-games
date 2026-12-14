@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="icon" href="data:,">
+<title>Eyeball - Pocket Arcade Games</title>
+<link rel="stylesheet" href="eyeball.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<button id="menuBtn" class="hide" title="Menu (Esc)">&#9776;</button>
+
+<div id="menu" class="panel">
+  <div class="brand">POCKET ARCADE GAMES</div>
+  <h1>EYEBALL</h1>
+  <p class="tag">Keep your eyes. Lose the ball, lose an eye. Last one standing wins.</p>
+  <div class="row"><span class="lbl">Bots</span>
+    <button id="botsDown" class="step" aria-label="fewer bots">&minus;</button><span id="botsVal" class="val">3</span><button id="botsUp" class="step" aria-label="more bots">+</button></div>
+  <div class="row"><span class="lbl">Difficulty</span>
+    <div id="diff" class="seg"><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div></div>
+  <button id="startBtn" class="big">PLAY</button>
+  <p class="help"><b>&larr; / &rarr;</b> or <b>A / D</b> move your paddle along <i>your</i> side (it turns with the arena).<br>
+  Phone: touch the left / right half of the screen. <b>Space</b> / <b>Enter</b> = start.<br>
+  Menu keys: &uarr;&darr; bots, &larr;&rarr; difficulty, 1&ndash;7 bots. <b>Esc</b> = back.</p>
+  <a class="back" href="index.html">&larr; Back to games</a>
+</div>
+
+<div id="over" class="panel hide">
+  <h1 id="overTitle">WINS</h1>
+  <p id="overSub" class="tag"></p>
+  <ol id="overList"></ol>
+  <button id="againBtn" class="big">PLAY AGAIN</button>
+  <a class="back" href="index.html">Back to games</a>
+  <p class="help">Space / Enter = play again &middot; Esc = back to games</p>
+</div>
+
+<script src="input.js"></script>
+<script src="ai.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

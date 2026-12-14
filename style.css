@@ -1,0 +1,23 @@
+@font-face{font-family:Oxanium;src:url('Oxanium.ttf');font-weight:200 800;font-display:swap}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:#282466;color:#fff;font-family:Oxanium,system-ui,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 24px 40px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:28px}
+.logo{width:40px;height:40px;border-radius:12px;background:#463c8c;display:grid;place-items:center}
+.logo i{width:18px;height:18px;border-radius:9px;background:#fff;position:relative;display:block}
+.logo i:after{content:"";position:absolute;width:8px;height:8px;border-radius:4px;background:#12102e;right:2px;top:5px}
+.brand{font-weight:800;letter-spacing:.14em;font-size:15px}
+h1{font-size:clamp(30px,5vw,46px);margin:0 0 6px;font-weight:800}
+.sub{color:#b9b2ff;margin:0 0 26px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:22px}
+.card{display:block;border-radius:26px;overflow:hidden;background:#322d78;border:3px solid transparent;color:#fff;text-decoration:none;transition:transform .12s,border-color .12s}
+.card:hover,.card:focus{outline:0;transform:scale(1.025);border-color:#ffee00}
+.card canvas{display:block;width:100%;height:auto;background:#282466}
+.card .meta{padding:14px 18px 16px}
+.card h2{margin:0;font-size:24px;letter-spacing:.05em}
+.card p{margin:4px 0 10px;color:#cfc9ff;font-size:14px}
+.chip{display:inline-block;background:#463c8c;border-radius:14px;padding:4px 11px;font-size:12px;font-weight:700;margin-right:6px;color:#e6e2ff}
+.chip.live{background:#ffee00;color:#1a1640}
+.soon{display:grid;place-items:center;min-height:260px;border:3px dashed rgba(160,150,255,.45);border-radius:26px;color:#a9a1ff;text-align:center;padding:20px}
+.soon b{display:block;font-size:22px;color:#cfc9ff;margin-bottom:6px}
+footer{margin-top:34px;color:#8d85d8;font-size:13px}
