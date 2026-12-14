@@ -46,15 +46,16 @@ function savePrefs(){ try { localStorage.setItem('eyeball-prefs', JSON.stringify
 var W = 0, H = 0, dpr = 1, s = 1, sBase = 1, cx = 0, cy = 0, ui = {u:1, cols:4, rows:2, chipW:100, chipH:40, gap:8, hudH:80};
 var sprites = {};
 var ZREF = CFG.R0 * 1.05 + 55;
+var FILL = 0.975;                                   // v4: outer bound = the full short side (measured paddle tips ~98%)
 function Rfor(n, box){ return box ? 300 : Math.min(CFG.R0, CFG.Rbase + (Math.max(3, n) - 3) * CFG.Rstep); }
 function layout(){
   var g = EB.game, n = g ? g.players.length : 8, i;
   var u = ui.u = clamp(Math.min(W / 1280, H / 720), 0.75, 1.6);
   var m = Math.min(W, H);
-  sBase = s = m * 0.93 / (2 * ZREF);              // arena + paddles fill ~93% of the short side
+  sBase = s = m * FILL / (2 * ZREF);             // arena + paddles fill ~FILL of the short side (v4: nearly full height)
   cx = W / 2; cy = H / 2;
   var chH = ui.chipH = 36 * u, gap = ui.gap = 8 * u, chips = ui.chips = [];
-  var freeX = (W - m * 0.93) / 2;
+  var freeX = (W - m * FILL) / 2;
   ui.toastY = 12 * u; ui.hintY = H - 10 * u;
   document.body.className = (freeX >= 112 * u) ? '' : 'portrait';
   if (freeX >= 112 * u){                                   // landscape: two columns left and right of the arena
@@ -409,6 +410,7 @@ function ballStep(g, dt){
           var dl = Math.sqrt(dx * dx + dy * dy); dx /= dl; dy /= dl;
           g.speed = Math.min(CFG.maxSpeed, g.speed + CFG.hitAdd);
           pl.jyv -= 2.4; pl.jxv += 1.5; pl.jkv += hn * 2.2;                // jelly squish on impact
+          hook('onPaddle', g, pl);
           b.vx = dx * g.speed; b.vy = dy * g.speed;
           b.x += g.inx[i] * (b.r - d); b.y += g.iny[i] * (b.r - d);
         }
@@ -418,7 +420,7 @@ function ballStep(g, dt){
       continue;
     }
     if (vn < 0 && pr > -b.r * 0.5 && pr < L + b.r * 0.5){            // wall (or a side that is already out)
-      reflect(b, g.inx[i], g.iny[i], vn); S[i].flash = 1; S[i].hp = pr;
+      reflect(b, g.inx[i], g.iny[i], vn); S[i].flash = 1; S[i].hp = pr; hook('onWall', g, null);
       b.x += g.inx[i] * (b.r - d); b.y += g.iny[i] * (b.r - d);
     }
   }
@@ -657,7 +659,7 @@ function showMenu(){
   attract(); syncMenu();
 }
 function showLobby(){
-  mode = 'lobby'; EB.Input.releaseAll(); EB.Input.setSolo(false);
+  mode = 'lobby'; EB.Input.releaseAll(); EB.Input.setSolo(false); resetLR();
   show(menuEl, false); show(lobbyEl, true); show(overEl, false); setClass(canvas, 'dim', true); show($('menuBtn'), false);
   if (!game || !game.attract) attract();
   renderLobby();
@@ -703,7 +705,7 @@ function onOver(g){
   $('overTitle').style.color = w.color;
   $('overSub').textContent = g.multi ? (w.human ? 'Last eye standing!' : 'The bots took it.') : (w.human ? 'Last eye standing.' : (g.human ? 'Better luck next time.' : 'Bots only match.'));
   $('againBtn').textContent = g.multi ? 'BACK TO LOBBY' : 'PLAY AGAIN';
-  $('overHelp').innerHTML = g.multi ? 'Any joined player: action button = back to the lobby (same players kept) &middot; Esc = back to games' : 'Space / Enter = play again &middot; Esc = back to games';
+  $('overHelp').innerHTML = g.multi ? 'Any joined player: <b>&larr;</b> / <b>&rarr;</b> or action button = back to the lobby (same players kept)' : '<b>&larr;</b> / <b>&rarr;</b>, Space or Enter = play again';
   show(overEl, true);
 }
 function overAgain(){ if (lastMulti) showLobby(); else startSolo(); }
@@ -747,7 +749,7 @@ function keyLabel(c){
   for (var i = 0; i < MAXH; i++){
     joined.push(false); pressT.push(null); holdShown.push(0);
     var el = document.createElement('div'); el.className = 'slot'; el.setAttribute('data-s', i);
-    el.innerHTML = '<div class="sn">P' + (i + 1) + '</div><div class="ss"></div><div class="sk">' + keyLabel(K[i].left[0]) + ' / ' + keyLabel(K[i].right[0]) + ' move<br>' + keyLabel(K[i].act[0]) + ' join</div><div class="hold"><i></i></div>';
+    el.innerHTML = '<div class="sn">P' + (i + 1) + '</div><div class="ss"></div><div class="sk">' + keyLabel(K[i].left[0]) + ' / ' + keyLabel(K[i].right[0]) + ' join<br>hold both = start</div><div class="hold"><i></i></div>';
     el.onclick = (function(n){ return function(){ if (joined[n]) leave(n); else join(n); }; })(i);
     box.appendChild(el); slotEls.push(el);
   }
@@ -760,45 +762,75 @@ function renderLobby(){
     var el = slotEls[i], on = joined[i]; if (on) n++;
     setClass(el, 'on', on);
     el.style.background = on ? COLORS[i] : ''; el.style.color = on ? (DARKTXT[i] ? '#1a1640' : '#fff') : '';
-    el.querySelector('.ss').textContent = on ? '\u2713 Ready' : 'Press ' + keyLabel(K[i].act[0]);
+    el.querySelector('.ss').textContent = on ? '\u2713 Ready' : 'Press ' + keyLabel(K[i].left[0]) + ' or ' + keyLabel(K[i].right[0]);
   }
   var seats = Math.max(2, prefs.seats, n);
   $('seatsVal').textContent = seats;
   $('lobbyCount').textContent = n + (n === 1 ? ' human' : ' humans') + ' + ' + (seats - n) + (seats - n === 1 ? ' bot' : ' bots');
   $('lobbyStart').disabled = n < 1;
 }
+var lr = [];
+for (var li = 0; li < MAXH; li++) lr.push({l:null, r:null, joinHeld:false, bothAt:null, leftAt:null});
+var menuBothAt = null;
+function slotHeld(sl, role){ var m = EB.Input.KEYMAP[sl], list = m[role]; for (var i = 0; i < list.length; i++) if (EB.Input.isHeld(list[i])) return true; return false; }
+function anyBoth(){ for (var i = 0; i < MAXH; i++) if (slotHeld(i, 'left') && slotHeld(i, 'right')) return true; return false; }
+function resetLR(){ for (var i = 0; i < MAXH; i++){ lr[i].l = lr[i].r = null; lr[i].bothAt = lr[i].leftAt = null; lr[i].joinHeld = false; } menuBothAt = null; }
 function lobbyTick(){
   var now = performance.now();
   for (var i = 0; i < MAXH; i++){
-    var prog = 0;
+    var prog = 0, st = lr[i];
     if (joined[i] && pressT[i] !== null && EB.Input.isHeld(EB.Input.KEYMAP[i].act[0])){
       prog = (now - pressT[i]) / 1000;
       if (prog >= 1){ pressT[i] = null; startMulti(); return; }
     }
+    // left/right-only: hold BOTH for 1 s = start; hold LEFT alone for 2 s = leave
+    if (joined[i]){
+      var L = slotHeld(i, 'left'), R = slotHeld(i, 'right');
+      if (L && R){ st.leftAt = null; if (st.bothAt === null) st.bothAt = now; var pb = (now - st.bothAt) / 1000; prog = Math.max(prog, pb); if (pb >= 1){ resetLR(); startMulti(); return; } }
+      else { st.bothAt = null;
+        if (L && !st.joinHeld){ if (st.leftAt === null) st.leftAt = now; var pl2 = (now - st.leftAt) / 2000; prog = Math.max(prog, pl2); if (pl2 >= 1){ st.leftAt = null; st.joinHeld = true; leave(i); } }
+        else st.leftAt = null; }
+    }
     if (Math.abs(prog - holdShown[i]) > 0.02 || (prog === 0 && holdShown[i] !== 0)){ holdShown[i] = prog; slotEls[i].querySelector('.hold i').style.width = (prog * 100).toFixed(0) + '%'; }
   }
+}
+function menuTick(){
+  if (mode !== 'menu'){ menuBothAt = null; return; }
+  if (anyBoth()){ if (menuBothAt === null) menuBothAt = performance.now(); else if (performance.now() - menuBothAt > 1000){ menuBothAt = null; showLobby(); } }
+  else menuBothAt = null;
 }
 EB.Input.onKey(function(code){
   var now = performance.now(), info;
   if (mode === 'menu'){ if (EB.Input.isActionKey(code) === 0) primary(); return; }
   if (mode === 'over'){
     if (now - overAt < 700) return;
-    if (lastMulti){ info = EB.Input.keyInfo(code); if (info && info.role === 'act' && joined[info.slot]) showLobby(); }
-    else if (EB.Input.isActionKey(code) === 0) startSolo();
+    info = EB.Input.keyInfo(code);
+    if (lastMulti){
+      if (info && joined[info.slot] && (info.role === 'act' || info.role === 'left' || info.role === 'right')) showLobby();
+    } else if (EB.Input.isActionKey(code) === 0 || (info && info.role !== 'act')) startSolo();
     return;
   }
   if (mode === 'lobby'){
     info = EB.Input.keyInfo(code); if (!info) return;
-    if (info.role === 'left'){ leave(info.slot); }
-    else if (info.role === 'act'){ if (!joined[info.slot]) join(info.slot); else pressT[info.slot] = now; }
+    var st = lr[info.slot];
+    if (info.role === 'left' || info.role === 'right'){
+      if (info.role === 'left') st.l = now; else st.r = now;
+      if (!joined[info.slot]){ join(info.slot); st.joinHeld = true; }
+    } else if (info.role === 'act'){ if (!joined[info.slot]) join(info.slot); else pressT[info.slot] = now; }
   }
 });
 EB.Input.onKeyUp(function(code){
   if (mode !== 'lobby') return;
   var info = EB.Input.keyInfo(code);
-  if (info && info.role === 'act' && pressT[info.slot] !== null){
-    if (performance.now() - pressT[info.slot] < 600) leave(info.slot);        // a quick tap on an already-joined slot leaves
+  if (!info) return;
+  var st = lr[info.slot];
+  if (info.role === 'act' && pressT[info.slot] !== null){
+    if (performance.now() - pressT[info.slot] < 600) leave(info.slot);
     pressT[info.slot] = null;
+  }
+  if (info.role === 'left' || info.role === 'right'){
+    if (info.role === 'left') st.l = null; else st.r = null;
+    if (st.l === null && st.r === null) st.joinHeld = false;
   }
 });
 window.addEventListener('keydown', function(e){
@@ -825,6 +857,14 @@ window.addEventListener('keydown', function(e){
 var last = 0, acc = 0;
 EB.perf = {frames:0, ms:0};
 EB.hooks = {};
+(function(){ var S = EB.Sound; if (!S) return; function live(g){ return g && !g.attract; }
+  EB.hooks.onWall = function(g){ if (live(g)) S.wall(g.speed); };
+  EB.hooks.onPaddle = function(g){ if (live(g)) S.paddle(g.speed); };
+  EB.hooks.onBurst = function(g){ if (live(g)) S.miss(); };
+  EB.hooks.onShatter = function(g){ if (live(g)){ S.crash(); if (S.duck) S.duck(); } };
+  EB.hooks.onDissolve = function(g){ if (live(g)) S.crumble(); };
+  EB.hooks.onJoin = function(){ S.join(); };
+})();
 EB.paused = false;
 EB.getState = function(){ return game ? game.state : 'none'; };
 function frame(t){
@@ -840,7 +880,9 @@ function frame(t){
   }
   if ((mode === 'menu' || mode === 'lobby') && game.state === 'over' && game.T >= attractRestartAt) attract();
   if (mode === 'lobby') lobbyTick();
+  menuTick();
   render(game, mode === 'menu' || mode === 'lobby');
+  if (EB.Sound && EB.Sound.setScene) EB.Sound.setScene(mode === 'play' ? (game.state === 'ending' ? 'over' : 'play') : mode, game.alive);
   EB.perf.frames++; EB.perf.ms += performance.now() - t0;
 }
 window.addEventListener('resize', resize);

@@ -1,7 +1,7 @@
 @font-face{font-family:Oxanium;src:url('Oxanium.ttf');font-weight:200 800;font-display:swap}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#282466;overflow:hidden;font-family:Oxanium,system-ui,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
-canvas{position:fixed;inset:0;display:block;touch-action:none}
+canvas{position:fixed;top:0;right:0;bottom:0;left:0;display:block;touch-action:none}
 canvas.dim{opacity:.5}
 .hide{display:none!important}
 #menuBtn{position:fixed;top:10px;left:10px;width:40px;height:40px;border-radius:20px;border:0;background:rgba(20,16,60,.7);color:#fff;font-size:20px;cursor:pointer}
@@ -9,13 +9,13 @@ canvas.dim{opacity:.5}
 .brand{font-size:12px;letter-spacing:.22em;color:#a9a1ff;font-weight:700}
 h1{margin:4px 0 6px;font-size:clamp(34px,8vw,58px);font-weight:800;letter-spacing:.06em}
 .tag{margin:0 0 16px;color:#cfc9ff;font-size:15px}
-.row{display:flex;align-items:center;justify-content:center;gap:12px;margin:10px 0}
+.row{display:flex;align-items:center;justify-content:center;margin:10px 0}
 .lbl{width:96px;text-align:right;color:#a9a1ff;font-weight:700;letter-spacing:.05em}
 .val{min-width:36px;font-size:30px;font-weight:800}
 button{font-family:inherit;cursor:pointer}
 .step{width:44px;height:44px;border-radius:22px;border:0;background:#463c8c;color:#fff;font-size:26px;font-weight:800}
 .step:hover,.seg button:hover{background:#5a4fb0}
-.seg{display:flex;gap:6px}
+.seg{display:flex}
 .seg button{border:0;background:#463c8c;color:#fff;padding:11px 16px;border-radius:22px;font-weight:700;font-size:15px}
 .seg button.on{background:#ffee00;color:#1a1640}
 .big{margin:16px 0 8px;padding:14px 46px;border-radius:32px;border:0;background:#ffee00;color:#1a1640;font-size:22px;font-weight:800;letter-spacing:.08em}
@@ -25,7 +25,7 @@ button{font-family:inherit;cursor:pointer}
 .back{display:block;margin-top:8px;color:#cfc9ff;text-decoration:none;font-weight:700;font-size:14px}
 .back:hover{color:#fff}
 #overList{list-style:none;margin:8px auto 4px;padding:0;max-width:300px;text-align:left}
-#overList li{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:14px;font-weight:700;font-size:18px}
+#overList li{display:flex;align-items:center;padding:6px 10px;border-radius:14px;font-weight:700;font-size:18px}
 #overList li:nth-child(odd){background:rgba(255,255,255,.06)}
 #overList .pl{width:38px;color:#a9a1ff}
 #overList .dot{width:16px;height:16px;border-radius:8px}
@@ -49,4 +49,11 @@ h2{margin:6px 0 12px;font-size:24px;letter-spacing:.04em}
 .cnt{margin-left:6px;color:#cfc9ff;font-size:14px}
 .big[disabled]{opacity:.4;cursor:default}
 
-body.portrait #menuBtn{top:50%;left:4px;width:32px;height:32px;margin-top:-16px;font-size:16px;opacity:.65}
+body.portrait #menuBtn{top:58px;left:4px;width:32px;height:32px;font-size:16px;opacity:.65}
+
+.row > * + *{margin-left:12px}
+.seg > * + *{margin-left:6px}
+#overList li > * + *{margin-left:10px}
+#muteBtn{position:fixed;right:10px;bottom:10px;width:38px;height:38px;border-radius:19px;border:0;background:rgba(20,16,60,.7);color:#fff;font-size:18px;cursor:pointer;z-index:5;opacity:.8}
+#muteBtn.off{opacity:.55}
+body.portrait #muteBtn{right:4px;bottom:auto;top:58px;width:32px;height:32px;font-size:15px;opacity:.65}

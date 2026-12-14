@@ -10,6 +10,7 @@
 <body>
 <canvas id="c"></canvas>
 <button id="menuBtn" class="hide" title="Menu (Esc)">&#9776;</button>
+<button id="muteBtn" title="Mute (M)" aria-label="Mute (M)">&#128266;</button>
 
 <div id="menu" class="panel">
   <div class="brand">POCKET ARCADE GAMES</div>
@@ -23,14 +24,14 @@
   <button id="startBtn" class="big">PLAY</button>
   <p class="help" id="helpSolo"><b>&larr; / &rarr;</b> or <b>A / D</b> move your paddle along <i>your</i> side (it turns with the arena).<br>
   Phone: touch the left / right half of the screen. <b>Space</b> / <b>Enter</b> = start.<br>
-  Menu keys: &uarr;&darr; bots, &larr;&rarr; difficulty, Tab = mode. <b>Esc</b> = back.</p>
-  <p class="help hide" id="helpMulti">Up to 5 players, each with their own keys (or phone controller).<br>Everyone joins in the lobby with their action button. Empty seats are filled with bots.</p>
+  Menu keys: &uarr;&darr; bots, &larr;&rarr; difficulty, Tab = mode. Hold <b>&larr; + &rarr;</b> together for 1 second to open the multiplayer lobby. <b>Esc</b> = back.</p>
+  <p class="help hide" id="helpMulti">Up to 5 players, each with their own keys (or phone controller).<br>Everyone joins in the lobby with Left / Right (or their action button). Empty seats are filled with bots.</p>
   <a class="back" href="index.html">&larr; Back to games</a>
 </div>
 
 <div id="lobby" class="panel wide hide">
   <div class="brand">MULTIPLAYER LOBBY</div>
-  <h2>Press your button to join</h2>
+  <h2>Press Left or Right to join</h2>
   <div id="slots" class="slots"></div>
   <div class="row"><span class="lbl">Seats</span>
     <button id="seatsDown" class="step" aria-label="fewer seats">&minus;</button><span id="seatsVal" class="val">4</span><button id="seatsUp" class="step" aria-label="more seats">+</button>
@@ -38,7 +39,7 @@
   <div class="row"><span class="lbl">Bots</span>
     <div class="seg diff"><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div></div>
   <button id="lobbyStart" class="big">START</button>
-  <p class="help">Hold your action button for 1 second (or click START) to begin. Tap it again, or press your left key, to leave.<br>Empty seats become bots, up to 8 players in total. <b>Esc</b> = back.</p>
+  <p class="help"><b>Left or Right</b> joins. Hold <b>&larr; + &rarr; together for 1 second</b> to start (or hold your action button, or click START).<br>Hold <b>&larr;</b> alone for 2 seconds to leave (or tap your action button again). Empty seats become bots. <b>Esc</b> = back.</p>
 </div>
 
 <div id="over" class="panel hide">
@@ -51,6 +52,7 @@
 </div>
 
 <script src="input.js"></script>
+<script src="sound.js"></script>
 <script src="ai.js"></script>
 <script src="game.js"></script>
 </body>
