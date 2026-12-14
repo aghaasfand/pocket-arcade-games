@@ -5,6 +5,9 @@
 (function(){
 'use strict';
 var EB = window.EB = window.EB || {};
+// Human slots. Agha's decision: max 5 humans for now (P1-P5, same as the phone app's presets).
+// To allow P6-P8 later: raise MAX_HUMANS and edit the P6-P8 rows below (they are proposals, not live app keys).
+var MAX_HUMANS = 5;
 var KEYMAP = [
   {left:['KeyA'],      right:['KeyD'],      act:['Space']},    // P1  wasd
   {left:['ArrowLeft'], right:['ArrowRight'],act:['Enter']},    // P2  arrows2
@@ -33,7 +36,19 @@ function codeOf(e){
 function any(list){ for (var i = 0; i < list.length; i++) if (held[list[i]]) return true; return false; }
 function maps(slot){ return KEYMAP[slot] || KEYMAP[0]; }
 
+var keyCbs = [], keyUpCbs = [];
 var Input = EB.Input = {
+  MAX_HUMANS: MAX_HUMANS,
+  /** {slot, role:'left'|'right'|'act'} for a key code, or null (only slots below MAX_HUMANS). */
+  keyInfo: function(code){
+    for (var s = 0; s < MAX_HUMANS; s++){ var m = KEYMAP[s];
+      if (m.left.indexOf(code) >= 0) return {slot:s, role:'left'};
+      if (m.right.indexOf(code) >= 0) return {slot:s, role:'right'};
+      if (m.act.indexOf(code) >= 0) return {slot:s, role:'act'}; }
+    return null;
+  },
+  onKey: function(cb){ keyCbs.push(cb); },
+  onKeyUp: function(cb){ keyUpCbs.push(cb); },
   KEYMAP: KEYMAP,
   setSolo: function(v){ solo = !!v; },
   /** +1 / 0 / -1 for a player slot (keyboard, plus touch for slot 0). */
@@ -47,7 +62,7 @@ var Input = EB.Input = {
   },
   isActionKey: function(code){
     if (solo && SOLO_ALIAS.act.indexOf(code) >= 0) return 0;
-    for (var s = 0; s < KEYMAP.length; s++) if (KEYMAP[s].act.indexOf(code) >= 0) return s;
+    for (var s = 0; s < MAX_HUMANS; s++) if (KEYMAP[s].act.indexOf(code) >= 0) return s;
     return -1;
   },
   isHeld: function(code){ return !!held[code]; },
@@ -65,8 +80,9 @@ window.addEventListener('keydown', function(e){
   held[c] = true;
   var s = Input.isActionKey(c);
   if (s >= 0) for (var i = 0; i < actionCbs.length; i++) actionCbs[i](s, e);
+  for (var j = 0; j < keyCbs.length; j++) keyCbs[j](c, e);
 }, {passive:false});
-window.addEventListener('keyup', function(e){ held[codeOf(e)] = false; });
+window.addEventListener('keyup', function(e){ var c = codeOf(e); held[c] = false; for (var j = 0; j < keyUpCbs.length; j++) keyUpCbs[j](c, e); });
 window.addEventListener('blur', function(){ Input.releaseAll(); });
 
 // Touch: left half of the screen = "left", right half = "right" (only on the game canvas, only for touch/pen).

@@ -15,15 +15,30 @@
   <div class="brand">POCKET ARCADE GAMES</div>
   <h1>EYEBALL</h1>
   <p class="tag">Keep your eyes. Lose the ball, lose an eye. Last one standing wins.</p>
-  <div class="row"><span class="lbl">Bots</span>
+  <div class="tabs seg" id="modeTabs"><button id="modeSolo" data-mode="solo">Vs Computer</button><button id="modeMulti" data-mode="multi">Multiplayer</button></div>
+  <div class="row" id="rowBots"><span class="lbl">Bots</span>
     <button id="botsDown" class="step" aria-label="fewer bots">&minus;</button><span id="botsVal" class="val">3</span><button id="botsUp" class="step" aria-label="more bots">+</button></div>
   <div class="row"><span class="lbl">Difficulty</span>
-    <div id="diff" class="seg"><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div></div>
+    <div class="seg diff"><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div></div>
   <button id="startBtn" class="big">PLAY</button>
-  <p class="help"><b>&larr; / &rarr;</b> or <b>A / D</b> move your paddle along <i>your</i> side (it turns with the arena).<br>
+  <p class="help" id="helpSolo"><b>&larr; / &rarr;</b> or <b>A / D</b> move your paddle along <i>your</i> side (it turns with the arena).<br>
   Phone: touch the left / right half of the screen. <b>Space</b> / <b>Enter</b> = start.<br>
-  Menu keys: &uarr;&darr; bots, &larr;&rarr; difficulty, 1&ndash;7 bots. <b>Esc</b> = back.</p>
+  Menu keys: &uarr;&darr; bots, &larr;&rarr; difficulty, Tab = mode. <b>Esc</b> = back.</p>
+  <p class="help hide" id="helpMulti">Up to 5 players, each with their own keys (or phone controller).<br>Everyone joins in the lobby with their action button. Empty seats are filled with bots.</p>
   <a class="back" href="index.html">&larr; Back to games</a>
+</div>
+
+<div id="lobby" class="panel wide hide">
+  <div class="brand">MULTIPLAYER LOBBY</div>
+  <h2>Press your button to join</h2>
+  <div id="slots" class="slots"></div>
+  <div class="row"><span class="lbl">Seats</span>
+    <button id="seatsDown" class="step" aria-label="fewer seats">&minus;</button><span id="seatsVal" class="val">4</span><button id="seatsUp" class="step" aria-label="more seats">+</button>
+    <span id="lobbyCount" class="cnt"></span></div>
+  <div class="row"><span class="lbl">Bots</span>
+    <div class="seg diff"><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div></div>
+  <button id="lobbyStart" class="big">START</button>
+  <p class="help">Hold your action button for 1 second (or click START) to begin. Tap it again, or press your left key, to leave.<br>Empty seats become bots, up to 8 players in total. <b>Esc</b> = back.</p>
 </div>
 
 <div id="over" class="panel hide">
@@ -32,7 +47,7 @@
   <ol id="overList"></ol>
   <button id="againBtn" class="big">PLAY AGAIN</button>
   <a class="back" href="index.html">Back to games</a>
-  <p class="help">Space / Enter = play again &middot; Esc = back to games</p>
+  <p class="help" id="overHelp">Space / Enter = play again &middot; Esc = back to games</p>
 </div>
 
 <script src="input.js"></script>

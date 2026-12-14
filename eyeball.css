@@ -30,3 +30,23 @@ button{font-family:inherit;cursor:pointer}
 #overList .pl{width:38px;color:#a9a1ff}
 #overList .dot{width:16px;height:16px;border-radius:8px}
 @media (max-height:520px){.panel{padding:12px 20px}.tag,.help{display:none}.row{margin:5px 0}.big{margin:8px 0 4px}}
+
+.panel.wide{width:min(96vw,640px)}
+h2{margin:6px 0 12px;font-size:24px;letter-spacing:.04em}
+.tabs{justify-content:center;margin:0 auto 12px}
+.tabs button{padding:10px 18px}
+.seg button.on,.tabs button.on{background:#ffee00;color:#1a1640}
+.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:0 0 12px}
+.slot{position:relative;border:2px dashed rgba(160,150,255,.45);border-radius:18px;padding:10px 6px 12px;min-height:118px;cursor:pointer;overflow:hidden;background:rgba(255,255,255,.04)}
+.slot .sn{font-size:22px;font-weight:800}
+.slot .ss{margin:4px 0;font-size:13px;font-weight:700;color:#cfc9ff}
+.slot .sk{font-size:12px;color:#a9a1ff;line-height:1.35}
+.slot.on{border-style:solid;border-color:rgba(255,255,255,.85)}
+.slot.on .ss{color:inherit;font-size:15px}
+.slot.on .sk{color:inherit;opacity:.8}
+.slot .hold{position:absolute;left:0;right:0;bottom:0;height:6px;background:rgba(0,0,0,.25)}
+.slot .hold i{display:block;height:100%;width:0;background:#fff}
+.cnt{margin-left:6px;color:#cfc9ff;font-size:14px}
+.big[disabled]{opacity:.4;cursor:default}
+
+body.portrait #menuBtn{top:50%;left:4px;width:32px;height:32px;margin-top:-16px;font-size:16px;opacity:.65}

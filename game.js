@@ -36,26 +36,46 @@ var $ = function(id){ return document.getElementById(id); };
 var menuEl = $('menu'), overEl = $('over');
 EB.Input.bindTouch(canvas);
 
-var prefs = {bots:3, diff:'normal'};
-try { var sp = JSON.parse(localStorage.getItem('eyeball-prefs') || '{}'); if (sp.bots >= 1 && sp.bots <= 7) prefs.bots = sp.bots; if (EB.DIFF[sp.diff]) prefs.diff = sp.diff; } catch (e) {}
+var prefs = {bots:3, diff:'normal', mode:'solo', seats:4};
+try { var sp = JSON.parse(localStorage.getItem('eyeball-prefs') || '{}'); if (sp.bots >= 1 && sp.bots <= 7) prefs.bots = sp.bots; if (EB.DIFF[sp.diff]) prefs.diff = sp.diff; if (sp.mode === 'multi') prefs.mode = 'multi'; if (sp.seats >= 2 && sp.seats <= 8) prefs.seats = sp.seats; } catch (e) {}
 if (qs.get('bots')) prefs.bots = clamp(parseInt(qs.get('bots'), 10) || prefs.bots, 1, 7);
 if (EB.DIFF[qs.get('diff')]) prefs.diff = qs.get('diff');
 function savePrefs(){ try { localStorage.setItem('eyeball-prefs', JSON.stringify(prefs)); } catch (e) {} }
 
 /* ---------- layout ---------- */
-var W = 0, H = 0, dpr = 1, s = 1, cx = 0, cy = 0, ui = {u:1, cols:4, rows:2, chipW:100, chipH:40, gap:8, hudH:80};
+var W = 0, H = 0, dpr = 1, s = 1, sBase = 1, cx = 0, cy = 0, ui = {u:1, cols:4, rows:2, chipW:100, chipH:40, gap:8, hudH:80};
 var sprites = {};
+var ZREF = CFG.R0 * 1.05 + 55;
 function Rfor(n, box){ return box ? 300 : Math.min(CFG.R0, CFG.Rbase + (Math.max(3, n) - 3) * CFG.Rstep); }
 function layout(){
-  var n = EB.game ? EB.game.players.length : 8;
-  ui.u = clamp(Math.min(W / 1280, H / 720), 0.6, 1.6);
-  ui.gap = 8 * ui.u; ui.chipH = 38 * ui.u;
-  ui.cols = Math.min(n, Math.max(2, Math.floor((W - 16) / (130 * ui.u + ui.gap))));
-  ui.rows = Math.ceil(n / ui.cols);
-  ui.chipW = Math.min(200 * ui.u, (W - 16 * ui.u - ui.gap * (ui.cols - 1)) / ui.cols);
-  ui.hudH = ui.rows * (ui.chipH + ui.gap) + ui.gap * 2;
-  s = Math.min(W, H - ui.hudH) / 1030;
-  cx = W / 2; cy = (H - ui.hudH) / 2 + 4;
+  var g = EB.game, n = g ? g.players.length : 8, i;
+  var u = ui.u = clamp(Math.min(W / 1280, H / 720), 0.75, 1.6);
+  var m = Math.min(W, H);
+  sBase = s = m * 0.93 / (2 * ZREF);              // arena + paddles fill ~93% of the short side
+  cx = W / 2; cy = H / 2;
+  var chH = ui.chipH = 36 * u, gap = ui.gap = 8 * u, chips = ui.chips = [];
+  var freeX = (W - m * 0.93) / 2;
+  ui.toastY = 12 * u; ui.hintY = H - 10 * u;
+  document.body.className = (freeX >= 112 * u) ? '' : 'portrait';
+  if (freeX >= 112 * u){                                   // landscape: two columns left and right of the arena
+    var cw = Math.min(190 * u, freeX - 14 * u), per = Math.ceil(n / 2);
+    for (i = 0; i < n; i++){
+      var col = i < per ? 0 : 1, idx = col ? i - per : i, cnt = col ? n - per : per;
+      chips.push({x: col ? W - cw - 8 * u : 8 * u, y: H / 2 - (cnt * (chH + gap) - gap) / 2 + idx * (chH + gap), w: cw, h: chH});
+    }
+  } else {                                                 // portrait: rows above and below the arena
+    var half = Math.ceil(n / 2), cols = Math.max(1, Math.floor((W - 16 * u) / (100 * u + gap))), rowsTop = 0;
+    for (i = 0; i < n; i++){
+      var top = i < half, k = top ? i : i - half, cn = top ? half : n - half, cc = Math.min(cn, cols), rr = Math.floor(k / cc), inRow = Math.min(cc, cn - rr * cc);
+      var w2 = Math.min(190 * u, (W - 16 * u - gap * (cc - 1)) / cc), x0 = (W - (inRow * w2 + (inRow - 1) * gap)) / 2 + (k % cc) * (w2 + gap);
+      var rowsHere = Math.ceil(cn / cc);
+      var y0 = top ? 8 * u + rr * (chH + gap) : H - 8 * u - chH - (rowsHere - 1 - rr) * (chH + gap);
+      chips.push({x: x0, y: y0, w: w2, h: chH});
+      if (top) rowsTop = Math.max(rowsTop, rowsHere);
+    }
+    ui.toastY = 8 * u + rowsTop * (chH + gap) + 2 * u;
+    ui.hintY = H - 8 * u - Math.ceil((n - half) / cols) * (chH + gap) - 4 * u;
+  }
 }
 function buildSprite(shape, color, scale){
   var P = PIECES[shape], pad = 6;
@@ -119,7 +139,7 @@ function drawCracks(shape, p){
 }
 CRACKS.box = genCracks('box'); CRACKS.tri = genCracks('tri');
 function buildSprites(){
-  sprites = {}; stoneSprites = {}; var sc = dpr * s;
+  sprites = {}; stoneSprites = {}; var sc = dpr * sBase * 1.45;
   for (var i = 0; i < 8; i++) sprites[i] = buildSprite(SHAPES[i], COLORS[i], sc);
   stoneSprites.box = buildStone('box', sc); stoneSprites.tri = buildStone('tri', sc);
 }
@@ -134,16 +154,18 @@ function resize(){
 
 /* ---------- match setup ---------- */
 function newMatch(o){
-  var total = o.total, i;
+  var seats = o.seats;
+  if (!seats){ seats = []; for (var q = 0; q < o.total; q++) seats.push({slot:q, human:(q === 0 && !!o.human)}); }
+  var total = seats.length, i;
   var g = {T:0, state:'count', cd:2.4, endT:0, rot:0, R:0, speed:CFG.base, players:[], sides:[], order:[], alive:total,
-    toast:null, winner:null, attract:!!o.attract, human:!!o.human, overAt:0, miss:null, box:total === 2, burstT:-9, parts:[],
+    toast:null, winner:null, attract:!!o.attract, human:!o.multi && seats.some(function(x){ return x.human; }), multi:!!o.multi, overAt:0, miss:null, box:total === 2, burstT:-9, parts:[],
     ball:{x:0, y:0, vx:0, vy:0, fly:false, flyT:0, out:false, outT:0, show:false, r:CFG.ballR, tr:new Float32Array(16), tp:0, tt:0, bl:{start:-9, next:4}},
     vx:new Float32Array(10), vy:new Float32Array(10), tx:new Float32Array(10), ty:new Float32Array(10),
     inx:new Float32Array(10), iny:new Float32Array(10), len:new Float32Array(10)};
   for (i = 0; i < total; i++){
-    var human = (i === 0 && o.human);
-    var ctl = human ? new EB.Human(0) : new EB.Bot(o.diff);
-    g.players.push({slot:i, name:human ? 'You' : NAMES[i], color:COLORS[i], shape:SHAPES[i], eyes:2, out:false, stone:0, stoneT:0, shT:0, t:0.5, hurt:0, fade:1, sc:1,
+    var sl = seats[i].slot, human = !!seats[i].human;
+    var ctl = human ? new EB.Human(sl) : new EB.Bot(o.diff);
+    g.players.push({slot:sl, name:human ? (o.multi ? 'P' + (sl + 1) : 'You') : NAMES[sl], color:COLORS[sl], shape:SHAPES[sl], eyes:2, out:false, stone:0, stoneT:0, shT:0, jx:0, jxv:0, jk:0, jkv:0, jy:0, jyv:0, t:0.5, hurt:0, fade:1, sc:1,
       si:i, place:0, ctl:ctl, speed:ctl.speed, human:human,
       bl:[{start:-9, next:0.6 + Math.random() * 3.5}, {start:-9, next:0.6 + Math.random() * 3.5}],
       px:0, py:0, tx:1, ty:0, ox:0, oy:-1});
@@ -202,7 +224,16 @@ function geom(g, dt, snap){
   }
 }
 var spotOut = {x:0, y:0};
-function spot(pl, u, v){ var k = pl.sc; spotOut.x = pl.px + (pl.tx * u + pl.ox * v) * k; spotOut.y = pl.py + (pl.ty * u + pl.oy * v) * k; return spotOut; }
+function spot(pl, u, v){            // a point on the (jelly-deformed) shape: eyes ride the wobbling border
+  var k = pl.sc, uu = u * (1 + pl.jx) + v * pl.jk, vv = v * (1 + pl.jy);
+  spotOut.x = pl.px + (pl.tx * uu + pl.ox * vv) * k; spotOut.y = pl.py + (pl.ty * uu + pl.oy * vv) * k; return spotOut;
+}
+function jelly(pl, vn, dt){         // three damped springs: stretch along the side, lean (shear), squash across; driven by motion, kicked by hits
+  vn = clamp(vn, -1.3, 1.3); var av = Math.abs(vn);
+  pl.jxv += (-170 * (pl.jx - 0.11 * av) - 7.5 * pl.jxv) * dt; pl.jx = clamp(pl.jx + pl.jxv * dt, -0.35, 0.4);
+  pl.jkv += (-170 * (pl.jk + 0.22 * vn) - 7.0 * pl.jkv) * dt; pl.jk = clamp(pl.jk + pl.jkv * dt, -0.5, 0.5);
+  pl.jyv += (-170 * (pl.jy + 0.06 * av) - 7.5 * pl.jyv) * dt; pl.jy = clamp(pl.jy + pl.jyv * dt, -0.35, 0.35);
+}
 
 /* ---------- game logic ---------- */
 function launchCenter(g){
@@ -283,7 +314,7 @@ function missStep(g, dt){
 
 /* ---------- elimination: stone -> shatter -> side goes away -> arena shrinks (2 left = box) ---------- */
 function eliminate(g, pl){
-  pl.out = true; pl.place = g.alive; g.alive--; g.order.push(pl); pl.stone = 1; pl.stoneT = 0; pl.disT = 0;
+  pl.out = true; pl.jx = pl.jk = pl.jy = pl.jxv = pl.jkv = pl.jyv = 0; pl.place = g.alive; g.alive--; g.order.push(pl); pl.stone = 1; pl.stoneT = 0; pl.disT = 0;
   if (g.alive === 1){
     for (var i = 0; i < g.players.length; i++) if (!g.players[i].out) g.winner = g.players[i];
     g.winner.place = 1; g.state = 'ending'; g.endT = 2.7;
@@ -377,6 +408,7 @@ function ballStep(g, dt){
           if (c < 0.35){ dx += (0.35 - c) * g.inx[i]; dy += (0.35 - c) * g.iny[i]; }
           var dl = Math.sqrt(dx * dx + dy * dy); dx /= dl; dy /= dl;
           g.speed = Math.min(CFG.maxSpeed, g.speed + CFG.hitAdd);
+          pl.jyv -= 2.4; pl.jxv += 1.5; pl.jkv += hn * 2.2;                // jelly squish on impact
           b.vx = dx * g.speed; b.vy = dy * g.speed;
           b.x += g.inx[i] * (b.r - d); b.y += g.iny[i] * (b.r - d);
         }
@@ -418,8 +450,13 @@ function step(g, dt){
       else if (pl.stone === 3){ pl.disT += dt; dissolveStep(g, pl, dt); if (pl.disT >= CFG.disT) removeSide(g, pl); }
       if (pl.stone < 4) pend++;
     } else {
-      var L = g.len[pl.si];
-      if (L > 1) pl.t += pl.ctl.axis(pl, g, dt) * pl.speed * dt / L;
+      var L = g.len[pl.si], vel = 0;
+      if (L > 1){
+        var tm = Math.min(0.5, CFG.hitW / 2 / L), t0 = pl.t;
+        pl.t = clamp(pl.t + pl.ctl.axis(pl, g, dt) * pl.speed * dt / L, tm, 1 - tm);
+        vel = (pl.t - t0) * L / dt;
+      }
+      jelly(pl, vel / 520, dt);
     }
     pl.sc = (pl.out ? pl.fade : 1) * (1 + (pl.hurt > 0 ? 0.14 * Math.sin(Math.PI * pl.hurt / 0.45) : 0));
     updateBlink(pl, g.T);
@@ -453,21 +490,10 @@ function eye(x, y, r, look, cl){
 function pill(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
 function render(g, menuMode){
+  s = sBase * Math.min(1.45, ZREF / (g.R * 1.05 + 55));
   var i, pl, k = dpr, m = dpr * s;
   ctx.setTransform(k, 0, 0, k, 0, 0);
   ctx.fillStyle = '#282466'; ctx.fillRect(0, 0, W, H);
-  // rotation hint arcs
-  var hr = (CFG.R0 + 125) * s;
-  ctx.strokeStyle = 'rgba(160,150,255,0.28)'; ctx.lineWidth = Math.max(2, 5 * s); ctx.lineCap = 'round';
-  for (var q = 0; q < 2; q++){
-    var a0 = q * Math.PI + 0.5, a1 = a0 + 0.8;
-    ctx.beginPath(); ctx.arc(cx, cy, hr, a0, a1); ctx.stroke();
-    var hx = cx + Math.cos(a1) * hr, hy = cy + Math.sin(a1) * hr, tdx = -Math.sin(a1), tdy = Math.cos(a1), ar = 14 * s + 3;
-    ctx.beginPath(); ctx.moveTo(hx + tdx * ar, hy + tdy * ar);
-    ctx.lineTo(hx - tdx * ar * 0.2 + Math.cos(a1) * ar * 0.8, hy - tdy * ar * 0.2 + Math.sin(a1) * ar * 0.8);
-    ctx.moveTo(hx + tdx * ar, hy + tdy * ar);
-    ctx.lineTo(hx - tdx * ar * 0.2 - Math.cos(a1) * ar * 0.8, hy - tdy * ar * 0.2 - Math.sin(a1) * ar * 0.8); ctx.stroke();
-  }
   // world transform
   var wa = m, we = k * cx, wf = k * cy;
   // paddles (behind the arena, peeking out)
@@ -477,7 +503,7 @@ function render(g, menuMode){
     var spr = sprites[pl.slot], sc = pl.sc, stP = pl.stone === 1 ? pl.stoneT / CFG.stoneT : 0, shk = 0;
     if (stP > 0.7) shk = Math.sin(g.T * 90) * (stP - 0.7) * 9;
     ctx.globalAlpha = 1;
-    ctx.setTransform(wa * pl.tx * sc, wa * pl.ty * sc, wa * pl.ox * sc, wa * pl.oy * sc, wa * (pl.px + pl.tx * shk) + we, wa * (pl.py + pl.ty * shk) + wf);
+    ctx.setTransform(wa * pl.tx * sc * (1 + pl.jx), wa * pl.ty * sc * (1 + pl.jx), wa * sc * (pl.tx * pl.jk + pl.ox * (1 + pl.jy)), wa * sc * (pl.ty * pl.jk + pl.oy * (1 + pl.jy)), wa * (pl.px + pl.tx * shk) + we, wa * (pl.py + pl.ty * shk) + wf);
     ctx.drawImage(spr.c, -spr.ox, -spr.oy, spr.uw, spr.uh);
     if (stP > 0){
       var ss = stoneSprites[pl.shape];
@@ -493,6 +519,14 @@ function render(g, menuMode){
   ctx.fillStyle = '#463c8c'; ctx.beginPath(); ctx.moveTo(g.vx[0], g.vy[0]);
   for (i = 1; i < n; i++) ctx.lineTo(g.vx[i], g.vy[i]);
   ctx.closePath(); ctx.fill();
+  // faint rotation hint on the arena floor
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+  for (var q2 = 0; q2 < 2; q2++){
+    var ha0 = q2 * Math.PI + 0.35, ha1 = ha0 + 0.95, hrr = g.R * 0.5;
+    ctx.beginPath(); ctx.arc(0, 0, hrr, ha0, ha1); ctx.stroke();
+    var hx = Math.cos(ha1) * hrr, hy = Math.sin(ha1) * hrr, ht = [-Math.sin(ha1), Math.cos(ha1)], hn = [Math.cos(ha1), Math.sin(ha1)];
+    ctx.beginPath(); ctx.moveTo(hx + ht[0] * 20 - hn[0] * 0, hy + ht[1] * 20); ctx.lineTo(hx - hn[0] * 16, hy - hn[1] * 16); ctx.moveTo(hx + ht[0] * 20, hy + ht[1] * 20); ctx.lineTo(hx + hn[0] * 16, hy + hn[1] * 16); ctx.stroke();
+  }
   // solid walls: pale rim + hit flash
   ctx.lineCap = 'round';
   for (i = 0; i < n; i++){
@@ -558,16 +592,15 @@ function render(g, menuMode){
   // screen space
   ctx.setTransform(k, 0, 0, k, 0, 0);
   var u = ui.u;
-  // YOU tag
-  if (g.human){
-    pl = g.players[0];
-    if (!pl.out){
-      var tx = cx + (pl.px + pl.ox * 140) * s, ty = cy + (pl.py + pl.oy * 140) * s;
-      ctx.font = '800 ' + (13 * u).toFixed(1) + 'px Oxanium, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      var tw = ctx.measureText('YOU').width + 14 * u;
-      ctx.fillStyle = 'rgba(255,255,255,0.92)'; pill(tx - tw / 2, ty - 10 * u, tw, 20 * u, 10 * u); ctx.fill();
-      ctx.fillStyle = '#282466'; ctx.fillText('YOU', tx, ty + 1);
-    }
+  // name tags inside the arena, next to each human's paddle
+  ctx.font = '800 ' + (13 * u).toFixed(1) + 'px Oxanium, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (i = 0; i < g.players.length; i++){
+    pl = g.players[i];
+    if (!pl.human || pl.out) continue;
+    var tx = cx + (pl.px - pl.ox * 64) * s, ty = cy + (pl.py - pl.oy * 64) * s, lab = g.multi ? pl.name : 'YOU';
+    var tw = ctx.measureText(lab).width + 14 * u;
+    ctx.fillStyle = 'rgba(255,255,255,0.92)'; pill(tx - tw / 2, ty - 10 * u, tw, 20 * u, 10 * u); ctx.fill();
+    ctx.fillStyle = '#282466'; ctx.fillText(lab, tx, ty + 1);
   }
   // countdown
   if (g.state === 'count' && !menuMode){
@@ -579,7 +612,7 @@ function render(g, menuMode){
   // toast
   if (g.toast && !menuMode){
     ctx.font = '800 ' + (20 * u).toFixed(1) + 'px Oxanium, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    var ttw = ctx.measureText(g.toast.text).width + 36 * u, th = 38 * u, tyy = 14 * u;
+    var ttw = ctx.measureText(g.toast.text).width + 36 * u, th = 38 * u, tyy = ui.toastY;
     ctx.globalAlpha = Math.min(1, g.toast.t * 2.5);
     ctx.fillStyle = 'rgba(20,16,60,0.85)'; pill(W / 2 - ttw / 2, tyy, ttw, th, th / 2); ctx.fill();
     ctx.fillStyle = g.toast.color; ctx.beginPath(); ctx.arc(W / 2 - ttw / 2 + 18 * u, tyy + th / 2, 6 * u, 0, TAU); ctx.fill();
@@ -589,26 +622,23 @@ function render(g, menuMode){
   // touch hint
   if (EB.Input.touchSeen() === false && !menuMode && 'ontouchstart' in window && g.human && g.T < 8){
     ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.font = '700 ' + (14 * u) + 'px Oxanium, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('touch left / right half of the screen to move', W / 2, H - ui.hudH - 8);
+    ctx.fillText('touch left / right half of the screen to move', W / 2, ui.hintY);
   }
-  // player bar
-  var nP = g.players.length, row, col;
+  // player chips (beside the arena, never over it)
+  var nP = g.players.length;
   ctx.font = '800 ' + (16 * u).toFixed(1) + 'px Oxanium, sans-serif'; ctx.textBaseline = 'middle';
-  var startX = (W - (ui.cols * ui.chipW + (ui.cols - 1) * ui.gap)) / 2;
   for (i = 0; i < nP; i++){
-    pl = g.players[i]; row = Math.floor(i / ui.cols); col = i % ui.cols;
-    var rowCount = (row === ui.rows - 1) ? nP - row * ui.cols : ui.cols;
-    var rx0 = (W - (rowCount * ui.chipW + (rowCount - 1) * ui.gap)) / 2 + col * (ui.chipW + ui.gap);
-    var ry0 = H - ui.hudH + ui.gap + row * (ui.chipH + ui.gap);
+    pl = g.players[i]; var cr = ui.chips[i]; if (!cr) continue;
+    var ch = cr.h;
     ctx.globalAlpha = pl.out ? 0.3 : 1;
-    ctx.fillStyle = pl.color; pill(rx0, ry0, ui.chipW, ui.chipH, ui.chipH / 2); ctx.fill();
+    ctx.fillStyle = pl.color; pill(cr.x, cr.y, cr.w, ch, ch / 2); ctx.fill();
     if (pl.human){ ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5 * u; ctx.stroke(); }
     ctx.fillStyle = DARKTXT[pl.slot] ? '#1a1640' : '#fff'; ctx.textAlign = 'left';
-    ctx.fillText(pl.name, rx0 + ui.chipH * 0.5, ry0 + ui.chipH / 2 + 1);
+    ctx.fillText(pl.name, cr.x + ch * 0.5, cr.y + ch / 2 + 1);
     for (var e = 0; e < 2; e++){
-      var ex = rx0 + ui.chipW - ui.chipH * 0.5 - (1 - e) * ui.chipH * 0.5 - ui.chipH * 0.05, ey = ry0 + ui.chipH / 2;
-      ctx.beginPath(); ctx.arc(ex, ey, ui.chipH * 0.19, 0, TAU);
-      if (e < pl.eyes){ ctx.fillStyle = '#fff'; ctx.fill(); ctx.fillStyle = '#12102e'; ctx.beginPath(); ctx.arc(ex, ey, ui.chipH * 0.09, 0, TAU); ctx.fill(); }
+      var ex = cr.x + cr.w - ch * 0.5 - (1 - e) * ch * 0.5 - ch * 0.05, ey = cr.y + ch / 2;
+      ctx.beginPath(); ctx.arc(ex, ey, ch * 0.19, 0, TAU);
+      if (e < pl.eyes){ ctx.fillStyle = '#fff'; ctx.fill(); ctx.fillStyle = '#12102e'; ctx.beginPath(); ctx.arc(ex, ey, ch * 0.09, 0, TAU); ctx.fill(); }
       else { ctx.strokeStyle = DARKTXT[pl.slot] ? 'rgba(26,22,64,0.5)' : 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2; ctx.stroke(); }
     }
   }
@@ -616,65 +646,178 @@ function render(g, menuMode){
 }
 
 /* ---------- screens / flow ---------- */
-var game = null, mode = 'menu', demoPending = DEMO, attractRestartAt = 0;
+var game = null, mode = 'menu', attractRestartAt = 0, overAt = 0, lastMulti = false;
+var lobbyEl = $('lobby'), MAXH = EB.Input.MAX_HUMANS, joined = [], pressT = [], holdShown = [], slotEls = [];
 function setClass(el, cls, on){ if (on) el.classList.add(cls); else el.classList.remove(cls); }
+function show(el, on){ setClass(el, 'hide', !on); }
+function attract(){ game = EB.game = newMatch({total:6, human:false, diff:'normal', attract:true}); layout(); buildSprites(); }
 function showMenu(){
-  mode = 'menu'; EB.Input.releaseAll();
-  setClass(menuEl, 'hide', false); setClass(overEl, 'hide', true); setClass(canvas, 'dim', true); setClass($('menuBtn'), 'hide', true);
-  game = EB.game = newMatch({total:6, human:false, diff:'normal', attract:true}); layout(); buildSprites();
-  syncMenu();
+  mode = 'menu'; EB.Input.releaseAll(); EB.Input.setSolo(true);
+  show(menuEl, true); show(lobbyEl, false); show(overEl, false); setClass(canvas, 'dim', true); show($('menuBtn'), false);
+  attract(); syncMenu();
 }
-function startMatch(){
-  var human = !DEMO;
-  mode = 'play'; EB.Input.releaseAll();
-  game = EB.game = newMatch({total:prefs.bots + 1, human:human, diff:prefs.diff});
-  setClass(menuEl, 'hide', true); setClass(overEl, 'hide', true); setClass(canvas, 'dim', false); setClass($('menuBtn'), 'hide', false);
+function showLobby(){
+  mode = 'lobby'; EB.Input.releaseAll(); EB.Input.setSolo(false);
+  show(menuEl, false); show(lobbyEl, true); show(overEl, false); setClass(canvas, 'dim', true); show($('menuBtn'), false);
+  if (!game || !game.attract) attract();
+  renderLobby();
+}
+function humanList(){ var a = []; for (var i = 0; i < MAXH; i++) if (joined[i]) a.push(i); return a; }
+function seatList(humans, total){
+  var seats = [], i, sl;
+  for (i = 0; i < humans.length; i++) seats.push({slot:humans[i], human:true});
+  for (sl = 0; sl < 8 && seats.length < total; sl++) if (humans.indexOf(sl) < 0) seats.push({slot:sl, human:false});
+  seats.sort(function(a, b){ return a.slot - b.slot; });
+  return seats;
+}
+function playStart(g, multi){
+  lastMulti = multi; mode = 'play'; EB.Input.releaseAll();
+  game = EB.game = g;
+  show(menuEl, false); show(lobbyEl, false); show(overEl, false); setClass(canvas, 'dim', false); show($('menuBtn'), true);
   layout(); buildSprites();
+}
+function startSolo(){
+  var seats = [{slot:0, human:!DEMO}], i;
+  for (i = 1; i <= prefs.bots; i++) seats.push({slot:i, human:false});
+  EB.Input.setSolo(true);
+  playStart(newMatch({seats:seats, diff:prefs.diff}), false);
+}
+function startMulti(){
+  var hs = humanList(); if (!hs.length) return;
+  var total = Math.max(2, prefs.seats, hs.length);
+  EB.Input.setSolo(false);
+  playStart(newMatch({seats:seatList(hs, total), diff:prefs.diff, multi:true}), true);
 }
 function onOver(g){
   if (g.attract){ attractRestartAt = g.T + 2.5; return; }
-  mode = 'over';
+  mode = 'over'; overAt = performance.now();
   var list = $('overList'); list.innerHTML = '';
   var rows = [g.winner].concat(g.order.slice().reverse()), i;
   for (i = 0; i < rows.length; i++){
     var p = rows[i], li = document.createElement('li');
-    li.innerHTML = '<span class="pl">' + (i + 1) + (i === 0 ? 'st' : (i === 1 ? 'nd' : (i === 2 ? 'rd' : 'th'))) + '</span><span class="dot" style="background:' + p.color + '"></span><span class="nm">' + p.name + '</span>';
+    li.innerHTML = '<span class="pl">' + (i + 1) + (i === 0 ? 'st' : (i === 1 ? 'nd' : (i === 2 ? 'rd' : 'th'))) + '</span><span class="dot" style="background:' + p.color + '"></span><span class="nm">' + p.name + (p.human && g.multi ? ' (human)' : '') + '</span>';
     list.appendChild(li);
   }
   var w = g.winner;
-  $('overTitle').textContent = w.human ? 'YOU WIN!' : (g.human ? w.name.toUpperCase() + ' WINS' : w.name.toUpperCase() + ' WINS');
+  $('overTitle').textContent = g.multi ? w.name.toUpperCase() + ' WINS' : (w.human ? 'YOU WIN!' : w.name.toUpperCase() + ' WINS');
   $('overTitle').style.color = w.color;
-  $('overSub').textContent = w.human ? 'Last eye standing.' : (g.human ? 'Better luck next time.' : 'Bots only match.');
-  setClass(overEl, 'hide', false);
+  $('overSub').textContent = g.multi ? (w.human ? 'Last eye standing!' : 'The bots took it.') : (w.human ? 'Last eye standing.' : (g.human ? 'Better luck next time.' : 'Bots only match.'));
+  $('againBtn').textContent = g.multi ? 'BACK TO LOBBY' : 'PLAY AGAIN';
+  $('overHelp').innerHTML = g.multi ? 'Any joined player: action button = back to the lobby (same players kept) &middot; Esc = back to games' : 'Space / Enter = play again &middot; Esc = back to games';
+  show(overEl, true);
 }
+function overAgain(){ if (lastMulti) showLobby(); else startSolo(); }
+
+/* menu */
 function syncMenu(){
-  $('botsVal').textContent = prefs.bots;
-  var bs = document.querySelectorAll('#diff button');
-  for (var i = 0; i < bs.length; i++) setClass(bs[i], 'on', bs[i].getAttribute('data-diff') === prefs.diff);
+  $('botsVal').textContent = prefs.bots; $('seatsVal').textContent = prefs.seats;
+  var bs = document.querySelectorAll('.diff button'), i;
+  for (i = 0; i < bs.length; i++) setClass(bs[i], 'on', bs[i].getAttribute('data-diff') === prefs.diff);
+  setClass($('modeSolo'), 'on', prefs.mode === 'solo'); setClass($('modeMulti'), 'on', prefs.mode === 'multi');
+  show($('rowBots'), prefs.mode === 'solo'); show($('helpSolo'), prefs.mode === 'solo'); show($('helpMulti'), prefs.mode === 'multi');
+  $('startBtn').textContent = prefs.mode === 'solo' ? 'PLAY' : 'OPEN LOBBY';
+  if (mode === 'lobby') renderLobby();
 }
 function setBots(v){ prefs.bots = clamp(v, 1, 7); savePrefs(); syncMenu(); }
 function setDiff(d){ if (EB.DIFF[d]){ prefs.diff = d; savePrefs(); syncMenu(); } }
+function setMode(m){ prefs.mode = m; savePrefs(); syncMenu(); }
+function setSeats(v){ prefs.seats = clamp(v, Math.max(2, humanList().length), 8); savePrefs(); syncMenu(); }
+function primary(){ if (prefs.mode === 'solo') startSolo(); else showLobby(); }
 $('botsDown').onclick = function(){ setBots(prefs.bots - 1); };
 $('botsUp').onclick = function(){ setBots(prefs.bots + 1); };
-var dbs = document.querySelectorAll('#diff button');
+$('seatsDown').onclick = function(){ setSeats(prefs.seats - 1); };
+$('seatsUp').onclick = function(){ setSeats(prefs.seats + 1); };
+var dbs = document.querySelectorAll('.diff button');
 for (var di = 0; di < dbs.length; di++) dbs[di].onclick = function(){ setDiff(this.getAttribute('data-diff')); };
-$('startBtn').onclick = startMatch;
-$('againBtn').onclick = startMatch;
-$('menuBtn').onclick = showMenu;
+$('modeSolo').onclick = function(){ setMode('solo'); };
+$('modeMulti').onclick = function(){ setMode('multi'); };
+$('startBtn').onclick = primary;
+$('lobbyStart').onclick = startMulti;
+$('againBtn').onclick = overAgain;
+$('menuBtn').onclick = function(){ if (lastMulti) showLobby(); else showMenu(); };
 
-EB.Input.onAction(function(slot){
-  if (slot !== 0) return;
-  if (mode === 'menu' || mode === 'over') startMatch();
+/* lobby */
+function keyLabel(c){
+  var m = {ArrowLeft:'\u2190', ArrowRight:'\u2192', Space:'Space', Enter:'Enter', Numpad0:'Num 0', Numpad4:'Num 4', Numpad6:'Num 6'};
+  if (m[c]) return m[c];
+  return c.replace('Key', '').replace('Digit', '');
+}
+(function buildSlots(){
+  var box = $('slots'), K = EB.Input.KEYMAP;
+  for (var i = 0; i < MAXH; i++){
+    joined.push(false); pressT.push(null); holdShown.push(0);
+    var el = document.createElement('div'); el.className = 'slot'; el.setAttribute('data-s', i);
+    el.innerHTML = '<div class="sn">P' + (i + 1) + '</div><div class="ss"></div><div class="sk">' + keyLabel(K[i].left[0]) + ' / ' + keyLabel(K[i].right[0]) + ' move<br>' + keyLabel(K[i].act[0]) + ' join</div><div class="hold"><i></i></div>';
+    el.onclick = (function(n){ return function(){ if (joined[n]) leave(n); else join(n); }; })(i);
+    box.appendChild(el); slotEls.push(el);
+  }
+})();
+function join(sl){ if (joined[sl]) return; joined[sl] = true; pressT[sl] = null; if (prefs.seats < humanList().length) prefs.seats = humanList().length; renderLobby(); hook('onJoin', game, sl); }
+function leave(sl){ if (!joined[sl]) return; joined[sl] = false; pressT[sl] = null; renderLobby(); }
+function renderLobby(){
+  var K = EB.Input.KEYMAP, n = 0, i;
+  for (i = 0; i < MAXH; i++){
+    var el = slotEls[i], on = joined[i]; if (on) n++;
+    setClass(el, 'on', on);
+    el.style.background = on ? COLORS[i] : ''; el.style.color = on ? (DARKTXT[i] ? '#1a1640' : '#fff') : '';
+    el.querySelector('.ss').textContent = on ? '\u2713 Ready' : 'Press ' + keyLabel(K[i].act[0]);
+  }
+  var seats = Math.max(2, prefs.seats, n);
+  $('seatsVal').textContent = seats;
+  $('lobbyCount').textContent = n + (n === 1 ? ' human' : ' humans') + ' + ' + (seats - n) + (seats - n === 1 ? ' bot' : ' bots');
+  $('lobbyStart').disabled = n < 1;
+}
+function lobbyTick(){
+  var now = performance.now();
+  for (var i = 0; i < MAXH; i++){
+    var prog = 0;
+    if (joined[i] && pressT[i] !== null && EB.Input.isHeld(EB.Input.KEYMAP[i].act[0])){
+      prog = (now - pressT[i]) / 1000;
+      if (prog >= 1){ pressT[i] = null; startMulti(); return; }
+    }
+    if (Math.abs(prog - holdShown[i]) > 0.02 || (prog === 0 && holdShown[i] !== 0)){ holdShown[i] = prog; slotEls[i].querySelector('.hold i').style.width = (prog * 100).toFixed(0) + '%'; }
+  }
+}
+EB.Input.onKey(function(code){
+  var now = performance.now(), info;
+  if (mode === 'menu'){ if (EB.Input.isActionKey(code) === 0) primary(); return; }
+  if (mode === 'over'){
+    if (now - overAt < 700) return;
+    if (lastMulti){ info = EB.Input.keyInfo(code); if (info && info.role === 'act' && joined[info.slot]) showLobby(); }
+    else if (EB.Input.isActionKey(code) === 0) startSolo();
+    return;
+  }
+  if (mode === 'lobby'){
+    info = EB.Input.keyInfo(code); if (!info) return;
+    if (info.role === 'left'){ leave(info.slot); }
+    else if (info.role === 'act'){ if (!joined[info.slot]) join(info.slot); else pressT[info.slot] = now; }
+  }
+});
+EB.Input.onKeyUp(function(code){
+  if (mode !== 'lobby') return;
+  var info = EB.Input.keyInfo(code);
+  if (info && info.role === 'act' && pressT[info.slot] !== null){
+    if (performance.now() - pressT[info.slot] < 600) leave(info.slot);        // a quick tap on an already-joined slot leaves
+    pressT[info.slot] = null;
+  }
 });
 window.addEventListener('keydown', function(e){
   var k = e.code || e.key;
-  if (k === 'Escape' || k === 'Backspace'){ if (mode === 'menu') location.href = 'index.html'; else if (mode === 'over') location.href = 'index.html'; else showMenu(); e.preventDefault(); return; }
+  if (k === 'Escape' || k === 'Backspace'){
+    if (mode === 'menu' || mode === 'over') location.href = 'index.html'; else if (mode === 'lobby') showMenu(); else if (lastMulti) showLobby(); else showMenu();
+    e.preventDefault(); return;
+  }
+  var ds = ['easy', 'normal', 'hard'], ix = ds.indexOf(prefs.diff);
   if (mode === 'menu'){
-    if (k === 'ArrowUp') setBots(prefs.bots + 1);
-    else if (k === 'ArrowDown') setBots(prefs.bots - 1);
-    else if (k === 'ArrowLeft' || k === 'ArrowRight'){
-      var ds = ['easy', 'normal', 'hard'], ix = ds.indexOf(prefs.diff) + (k === 'ArrowRight' ? 1 : -1); setDiff(ds[clamp(ix, 0, 2)]);
-    } else if (k.indexOf('Digit') === 0){ var d = parseInt(k.charAt(5), 10); if (d >= 1 && d <= 7) setBots(d); }
+    if (k === 'Tab'){ setMode(prefs.mode === 'solo' ? 'multi' : 'solo'); e.preventDefault(); }
+    else if (prefs.mode === 'solo' && k === 'ArrowUp') setBots(prefs.bots + 1);
+    else if (prefs.mode === 'solo' && k === 'ArrowDown') setBots(prefs.bots - 1);
+    else if (k === 'ArrowLeft' || k === 'ArrowRight') setDiff(ds[clamp(ix + (k === 'ArrowRight' ? 1 : -1), 0, 2)]);
+    else if (prefs.mode === 'solo' && k.indexOf('Digit') === 0){ var d = parseInt(k.charAt(5), 10); if (d >= 1 && d <= 7) setBots(d); }
+  } else if (mode === 'lobby'){
+    if (k === 'ArrowUp') setSeats(prefs.seats + 1); else if (k === 'ArrowDown') setSeats(prefs.seats - 1);
+    else if (k === 'PageUp' || k === 'PageDown') setDiff(ds[clamp(ix + (k === 'PageDown' ? 1 : -1), 0, 2)]);
+    else if (k.indexOf('Digit') === 0){ var d2 = parseInt(k.charAt(5), 10); if (d2 >= 2 && d2 <= 8) setSeats(d2); }
   }
 });
 
@@ -695,14 +838,14 @@ function frame(t){
     while (acc >= STEP && guard++ < 120){ step(game, STEP); acc -= STEP; }
     if (acc > STEP * 4) acc = 0;
   }
-  if (mode === 'menu' && game.state === 'over' && game.T >= attractRestartAt){
-    game = EB.game = newMatch({total:6, human:false, diff:'normal', attract:true}); layout(); buildSprites();
-  }
-  render(game, mode === 'menu');
+  if ((mode === 'menu' || mode === 'lobby') && game.state === 'over' && game.T >= attractRestartAt) attract();
+  if (mode === 'lobby') lobbyTick();
+  render(game, mode === 'menu' || mode === 'lobby');
   EB.perf.frames++; EB.perf.ms += performance.now() - t0;
 }
 window.addEventListener('resize', resize);
 resize();
-if (DEMO){ setBots(prefs.bots); startMatch(); } else showMenu();
+EB.layout = function(){ return {s:s, cx:cx, cy:cy, W:W, H:H, ext:ZREF, chips:ui.chips}; };
+if (DEMO){ setBots(prefs.bots); startSolo(); } else showMenu();
 requestAnimationFrame(frame);
 })();
