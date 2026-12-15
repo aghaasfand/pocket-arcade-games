@@ -125,12 +125,12 @@ window.addEventListener('keydown', function(e){
 document.addEventListener('DOMContentLoaded', function(){});
 
 /* ---------- background music: procedural arcade loop on a lookahead scheduler ---------- */
-var musicBus = null, musicFilter = null, musicOn = true, musicTimer = null, nextNote = 0, step = 0, tempo = 126, scene = 'menu', musVol = 0.4;
+var musicBus = null, musicFilter = null, musicOn = true, musicTimer = null, nextNote = 0, step = 0, tempo = 90, scene = 'menu', musVol = 0.26;
 try { musicOn = localStorage.getItem('stickfight-music') !== '0'; } catch (e) {}
 var BPM_STEP = function(){ return 60 / tempo / 4; };          // 16th notes
 // A minor-ish upbeat loop, 4 bars of 16 steps. Chords: Am F C G
-var ROOTS = [45, 41, 48, 43];                                  // A2 F2 C3 G2
-var CHORDS = [[57, 60, 64], [57, 60, 65], [55, 60, 64], [55, 59, 62]];
+var ROOTS = [41, 45, 38, 36];                                  // A2 F2 C3 G2
+var CHORDS = [[53, 57, 60, 64], [57, 60, 64, 67], [50, 53, 57, 60], [48, 52, 55, 59]];
 var ARP = [0, 1, 2, 1, 0, 2, 1, 2];
 var LEAD = [76, 0, 72, 0, 74, 0, 72, 71, 72, 0, 69, 0, 71, 72, 74, 0];
 function mf(n){ return 440 * Math.pow(2, (n - 69) / 12); }
@@ -146,24 +146,30 @@ function mnoise(t, dur, peak, type, f){
   g.gain.setValueAtTime(peak, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   s.connect(fl); fl.connect(g); g.connect(musicBus); s.start(t); s.stop(t + dur + 0.02);
 }
+function pad(f, t, dur, peak){
+  // soft pad: two detuned triangles with slow attack and long release
+  for (var d = -1; d <= 1; d += 2){
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(f, t); o.detune.value = d * 6;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + 0.35); g.gain.setValueAtTime(peak, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(musicFilter); o.start(t); o.stop(t + dur + 0.05);
+  }
+}
+function pluck(f, t, peak){
+  var o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'triangle'; o.frequency.setValueAtTime(f, t);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+  o.connect(g); g.connect(musicFilter); o.start(t); o.stop(t + 0.6);
+}
 function scheduleStep(n, t){
-  var bar = (n >> 4) & 3, s16 = n & 15, full = scene === 'play' || scene === 'over';
-  var root = ROOTS[bar];
-  // bass: eighth notes, root / octave bounce
-  if (s16 % 2 === 0) mvoice(full ? 'sawtooth' : 'triangle', mf(root + ((s16 >> 1) % 2 ? 12 : 0)), t, 0.2, full ? 0.22 : 0.18, musicFilter);
-  // chords: soft pad stab on beats 1 and 3
-  if (s16 === 0 || s16 === 8){ var c = CHORDS[bar]; for (var i = 0; i < 3; i++) mvoice('triangle', mf(c[i]), t, 0.42, 0.07, musicFilter); }
-  // arpeggio
-  if (full || s16 % 2 === 0) mvoice('square', mf(CHORDS[bar][ARP[s16 % 8]] + 12), t, 0.11, full ? 0.045 : 0.03, musicFilter);
-  // lead melody in the match
-  if (full && LEAD[s16] && (bar === 1 || bar === 3)) mvoice('square', mf(LEAD[s16]), t, 0.16, 0.05, musicFilter);
-  // light percussion
-  if (full){
-    if (s16 === 0 || s16 === 8){ var o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
-      g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14); o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + 0.16); }
-    if (s16 === 4 || s16 === 12) mnoise(t, 0.09, 0.16, 'bandpass', 2200);
-    if (s16 % 2 === 1) mnoise(t, 0.03, 0.05, 'highpass', 7000);
-  } else if (s16 === 0) mnoise(t, 0.06, 0.06, 'bandpass', 1800);
+  // calm loop, 90 BPM, 4 bars of 16 steps. Chords: Fmaj7 Am7 Dm7 Cmaj7
+  var bar = (n >> 4) & 3, s16 = n & 15;
+  var beat = BPM_STEP() * 16;
+  if (s16 === 0){ var c = CHORDS[bar]; for (var i = 0; i < c.length; i++) pad(mf(c[i]), t, beat * 1.05, 0.045); }
+  // mellow bass: root on beat 1, fifth on beat 3
+  if (s16 === 0 || s16 === 8) mvoice('sine', mf(ROOTS[bar] + (s16 === 8 ? 7 : 0)), t, BPM_STEP() * 7, 0.16, musicFilter);
+  // gentle plucked arpeggio on eighth notes
+  if (s16 % 2 === 0) pluck(mf(CHORDS[bar][ARP[(s16 >> 1) % 8]] + 12), t, 0.035);
 }
 function musicLevel(){ return musicOn ? ((scene === 'play' || scene === 'over') ? musVol : musVol * 0.75) : 0; }
 function scheduler(){
@@ -174,7 +180,7 @@ function scheduler(){
 function startMusic(){
   if (!ctx || musicTimer) return;
   musicBus = ctx.createGain(); musicBus.gain.value = musicLevel();
-  musicFilter = ctx.createBiquadFilter(); musicFilter.type = 'lowpass'; musicFilter.frequency.value = scene === 'play' ? 9000 : 1400;
+  musicFilter = ctx.createBiquadFilter(); musicFilter.type = 'lowpass'; musicFilter.frequency.value = 2600;
   musicFilter.connect(musicBus); musicBus.connect(master);
   nextNote = ctx.currentTime + 0.06; step = 0;
   musicTimer = setInterval(scheduler, 25);
@@ -183,7 +189,7 @@ function applyMusic(){
   if (!musicBus) return;
   var t = ctx.currentTime;
   musicBus.gain.cancelScheduledValues(t); musicBus.gain.setTargetAtTime(musicLevel(), t, 0.08);
-  musicFilter.frequency.setTargetAtTime((scene === 'play' || scene === 'over') ? 9000 : 1400, t, 0.15);
+  musicFilter.frequency.setTargetAtTime(2600, t, 0.15);
 }
 var unlockSfx = unlock;
 unlock = function(){ unlockSfx(); startMusic(); };
@@ -197,7 +203,7 @@ S.duck = function(){
 };
 /** scene: 'menu' | 'lobby' (calm, filtered) or 'play' | 'over' (full mix); alive = players still in, tempo rises a little at 2 left */
 S.setScene = function(sc, alive){
-  var tp = (sc === 'play' && alive === 2) ? 138 : 126;
+  var tp = 90;
   if (sc !== scene || tp !== tempo){ scene = sc; tempo = tp; applyMusic(); }
 };
 S.musicOn = function(){ return musicOn; };

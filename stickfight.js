@@ -103,12 +103,25 @@ function blendPose(a, b, t){
 }
 function line(g, a, b, w, c){ g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
 
+/* pose smoothing */
+var poseClock = performance.now();
+function smoothPose(f){
+  var target = fighterPose(f);
+  var attack = f.atk || f.stun > 0 || f.charging || f.guard;
+  if (!f.dispPose || attack){ f.dispPose = blendPose(target, target, 0); f.poseAt = poseClock; return target; }
+  var now = performance.now(), dt = Math.min(0.05, Math.max(0, (now - (f.poseAt || now)) / 1000)); f.poseAt = now;
+  var k = 1 - Math.exp(-dt / 0.045);   // ~100 ms to settle
+  f.dispPose = blendPose(f.dispPose, target, k);
+  return f.dispPose;
+}
 /* Draw a stick person. o: x,y feet, scale, color, pose (object), face, rot, alpha, item (fn), shine */
 function drawStick(o){
   var p = o.pose, c = o.color, s = o.scale || 1;
   g.save();
   g.globalAlpha = o.alpha == null ? 1 : o.alpha;
-  g.translate(o.x, o.y); g.rotate(o.rot || 0); g.scale(s * (o.face || 1), s);
+  g.translate(o.x, o.y); g.rotate(o.rot || 0);
+  var sq = o.squash || 0;
+  g.scale(s * (o.face || 1) * (1 + sq * 0.6), s * (1 - sq));
   var pass, w;
   for (pass = 0; pass < 2; pass++){
     // pass 0 = subtle shine: a slightly wider translucent halo in the fighter colour; pass 1 = body
@@ -732,6 +745,7 @@ function updateFighter(f, dt){
   var inp = f.inp;
   if (!f.human && f.bot && f.bot.aiOff) inp = f.inp = {x: 0, y: 0};
   f.anim += dt;
+  if (f.squash > 0) f.squash = Math.max(0, f.squash - dt * 1.6);
   if (f.inv > 0) f.inv -= dt;
   if (f.ledgeCd > 0) f.ledgeCd -= dt;
   if (f.stun > 0) f.stun -= dt;
@@ -854,30 +868,41 @@ function updateFighter(f, dt){
   else if (controllable && f.holding) wantX = inp.x * 0.5;
   else if (f.guard) wantX = 0;
   if (f.charging && f.onGround) wantX = 0;
+  // smooth curves: velocity eases toward its target (exponential), so no instant stop and no long slide
+  function easeTo(v, target, rate){ return target + (v - target) * Math.exp(-rate * dt); }
   if (wantX !== 0){
-    f.vx = approach(f.vx, wantX * RUN, accel * dt * (f.onGround ? 1 : 1));
-    if (Math.abs(f.vx) > RUN && Math.sign(f.vx) === wantX) { /* keep knockback momentum decaying */ f.vx = approach(f.vx, wantX * RUN, FRIC_A * dt); }
+    var target = wantX * RUN * (f.holding ? 1 : 1);
+    if (Math.abs(f.vx) > RUN && Math.sign(f.vx) === wantX) f.vx = easeTo(f.vx, target, 1.6);   // knockback momentum bleeds off gently
+    else {
+      var rate = f.onGround ? 16 : 7;
+      if (f.onGround && Math.sign(f.vx) !== wantX && Math.abs(f.vx) > 30) rate = 26;          // turn-around without a hitch
+      f.vx = easeTo(f.vx, target, rate);
+    }
     if (!busy && !f.holding) f.face = wantX;
   } else {
-    var fr = f.onGround ? FRIC_G : FRIC_A;
-    if (f.stun > 0 || f.tumble) fr = f.onGround ? 1400 : 260;
-    f.vx = approach(f.vx, 0, fr * dt);
+    var dr = f.onGround ? 13 : 1.6;
+    if (f.stun > 0 || f.tumble) dr = f.onGround ? 3.2 : 0.6;
+    f.vx = easeTo(f.vx, 0, dr);
+    if (Math.abs(f.vx) < 3) f.vx = 0;
   }
-  if (f.guard) f.vx = approach(f.vx, 0, FRIC_G * dt);
+  if (f.guard) f.vx = easeTo(f.vx, 0, 14);
   // pirate deck slope: slide
   if (f.onGround && f.ground && f.ground.deck && G.stage.rock){ f.vx += Math.sin(G.stage.angle) * 900 * dt; }
 
   // ---- jump ----
-  if (inp.upP) f.jbuf = 0.13;
+  if (inp.upP) f.jbuf = 0.12;
   if (f.jbuf > 0) f.jbuf -= dt;
   if (f.onGround){ f.coyote = 0.1; f.jumps = 0; } else if (f.coyote > 0) f.coyote -= dt;
   if (f.jbuf > 0 && controllable && !f.guard){
     if (inp.downHeld && f.onGround && f.ground && f.ground.oneWay){ f.dropT = 0.22; f.ground = null; f.onGround = false; f.jbuf = 0; f.coyote = 0; }
-    else if (f.coyote > 0){ f.vy = JUMP_V; f.jbuf = 0; f.coyote = 0; f.ground = null; f.onGround = false; f.jumps = 1; snd('jump'); }
-    else if (f.jumps < 2){ f.vy = DJUMP_V; f.jbuf = 0; f.jumps = 2; f.tumble = false; snd('jump'); burst(f.x, f.y, 'rgba(255,255,255,.8)', 4, 140); }
+    else if (f.coyote > 0){
+      if (f.ground){ f.vx += f.ground.dx / STEP; if (!f.ground.deck) f.vy = f.ground.dy / STEP; }   // carry platform velocity
+      f.vy += JUMP_V; f.jbuf = 0; f.coyote = 0; f.ground = null; f.onGround = false; f.jumps = 1; f.jumping = true; snd('jump'); }
+    else if (f.jumps < 2){ f.vy = DJUMP_V; f.jbuf = 0; f.jumps = 2; f.tumble = false; f.jumping = true; snd('jump'); burst(f.x, f.y, 'rgba(255,255,255,.8)', 4, 140); }
   }
-  // variable jump height
-  if (!inp.jumpHeld && f.vy < -420 && !f.tumble && f.stun <= 0) f.vy = -420;
+  // variable jump height: releasing Up early adds gravity smoothly instead of cutting speed
+  if (f.jumping && !inp.jumpHeld && f.vy < -380 && !f.tumble && f.stun <= 0) f.vy += 2600 * dt;
+  if (f.vy >= 0) f.jumping = false;
 
   // ---- jetpack ----
   f.jetting = false;
@@ -889,7 +914,7 @@ function updateFighter(f, dt){
 
   // ---- gravity ----
   if (!f.onGround){
-    var grav = GRAV * (f.tumble ? 0.92 : 1);
+    var grav = f.tumble ? GRAV * 0.92 : (f.vy < 0 ? 2150 : 2850);
     f.vy = Math.min(MAXFALL, f.vy + grav * dt);
   }
 
@@ -920,6 +945,7 @@ function updateFighter(f, dt){
         else { f.tumble = false; f.vy = 0; f.stun = Math.max(f.stun, 0.25); }
       } else f.vy = 0;
       f.rot = 0;
+      if (!f.tumble || f.onGround) f.squash = clamp(impact / 1400, 0.06, 0.2);
       if (impact > 500) snd('land');
     }
   }
@@ -1131,7 +1157,9 @@ function drawFighter(f, alpha){
   } else {
     var rot = 0;
     if (f.ground && f.ground.deck && G.stage.rock && f.onGround) rot = stageAngle(alpha);
-    drawStick({x: x, y: y, scale: S, color: f.color, pose: fighterPose(f), face: f.face, rot: rot, alpha: alphaV, item: itemFn});
+    var sq = f.squash || 0;
+    if (sq > 0){ g.save(); }
+    drawStick({x: x, y: y, scale: S, color: f.color, pose: smoothPose(f), face: f.face, rot: rot, alpha: alphaV, item: itemFn, squash: sq});
   }
   // guard bubble
   if (f.guard){ g.strokeStyle = f.item === 'shield' ? 'rgba(159,211,255,.95)' : 'rgba(200,220,255,.7)'; g.lineWidth = f.item === 'shield' ? 6 : 4; g.fillStyle = 'rgba(159,211,255,.13)';
@@ -1245,11 +1273,53 @@ function drawHUD(){
   }
 }
 
+function drawStageInterp(st, alpha){
+  var k, p, sv = [];
+  for (k = 0; k < st.plats.length; k++){ p = st.plats[k]; sv.push([p.cx, p.cy]); p.cx = lerp(p.pcx, p.cx, alpha); p.cy = lerp(p.pcy, p.cy, alpha); }
+  var sa = st.angle; if (st.rock) st.angle = lerp(st.pangle, st.angle, alpha);
+  st.draw(g, W, H, G.stageT, st);
+  for (k = 0; k < st.plats.length; k++){ p = st.plats[k]; p.cx = sv[k][0]; p.cy = sv[k][1]; }
+  st.angle = sa;
+}
+var cam = {x: W / 2, y: H / 2, z: 1, vx: 0, vy: 0, vz: 0, shakeT: 0, last: 0};
+function updateCamera(alpha){
+  var now = performance.now(), dt = cam.last ? Math.min(0.05, (now - cam.last) / 1000) : 1 / 60; cam.last = now;
+  var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, n = 0;
+  if (G.scene === 'play' && !G.roundOver){
+    for (var i = 0; i < G.fighters.length; i++){
+      var f = G.fighters[i];
+      if (f.out || f.respawnT > 0) continue;
+      var x = lerp(f.px, f.x, alpha), y = lerp(f.py, f.y, alpha);
+      if (y < -100 || y > H + 60 || x < -80 || x > W + 80) continue;   // ignore fighters flying off
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y - 120); maxY = Math.max(maxY, y);
+      n++;
+    }
+  }
+  var tx = W / 2, ty = H / 2, tz = 1;
+  if (n > 0){
+    var bw = (maxX - minX) + 760, bh = (maxY - minY) + 460;
+    tz = clamp(Math.min(W / bw, H / bh), 1, 1.16);
+    tx = (minX + maxX) / 2; ty = (minY + maxY) / 2 + 30;
+    var hw = W / (2 * tz), hh = H / (2 * tz);
+    tx = clamp(tx, hw, W - hw); ty = clamp(ty, hh, H - hh);
+  }
+  // critically damped spring
+  function spring(pos, vel, target, omega){
+    var a = -2 * omega * vel - omega * omega * (pos - target);
+    vel += a * dt; pos += vel * dt; return [pos, vel];
+  }
+  var r;
+  r = spring(cam.z, cam.vz, tz, 3.2); cam.z = r[0]; cam.vz = r[1];
+  r = spring(cam.x, cam.vx, tx, 4.0); cam.x = r[0]; cam.vx = r[1];
+  r = spring(cam.y, cam.vy, ty, 4.0); cam.y = r[0]; cam.vy = r[1];
+  var hw2 = W / (2 * cam.z), hh2 = H / (2 * cam.z);
+  cam.x = clamp(cam.x, hw2, W - hw2); cam.y = clamp(cam.y, hh2, H - hh2);
+  cam.shakeT += dt;
+}
 function drawPlay(alpha){
   var st = G.stage;
   g.save();
-  if (G.shake > 0) g.translate(rnd(-G.shake, G.shake), rnd(-G.shake, G.shake));
-  st.draw(g, W, H, G.stageT, st);
+  drawStageInterp(st, alpha);
   drawDrops(alpha);
   // draw fighters: held victims after holders
   var i;
@@ -1258,7 +1328,6 @@ function drawPlay(alpha){
   drawProjs(alpha);
   drawParts();
   g.restore();
-  drawHUD();
   if (G.time < 1.6 && !G.roundOver){
     var a = G.time < 1.0 ? 1 : 1 - (G.time - 1.0) / 0.6;
     g.globalAlpha = a; g.textAlign = 'center'; g.font = '800 120px Oxanium, sans-serif'; g.lineWidth = 12; g.strokeStyle = '#000';
@@ -1390,7 +1459,19 @@ function render(alpha){
   g.beginPath(); g.rect(0, 0, W, H); g.clip();
   if (G.scene === 'menu') drawMenu();
   else if (G.scene === 'lobby') drawLobby();
-  else if (G.scene === 'play') drawPlay(alpha);
+  else if (G.scene === 'play'){
+    updateCamera(alpha);
+    var zz = view.s * cam.z;
+    // shake is a smooth decaying oscillation added on top of the camera, so it never jitters the base view
+    var shx = 0, shy = 0;
+    if (G.shake > 0){ shx = Math.sin(cam.shakeT * 62) * G.shake; shy = Math.sin(cam.shakeT * 47 + 1.3) * G.shake * 0.7; }
+    g.setTransform(zz, 0, 0, zz, view.ox + (W / 2 - cam.x * cam.z + shx) * view.s, view.oy + (H / 2 - cam.y * cam.z + shy) * view.s);
+    // backdrop so edges outside the world stay dark when... (camera is clamped, nothing outside shows)
+    g.save(); drawPlay(alpha); g.restore();
+    // HUD in screen space
+    g.setTransform(view.s, 0, 0, view.s, view.ox, view.oy);
+    drawHUD();
+  }
   else if (G.scene === 'over') drawOver();
   // mute indicator
   if (Sound.muted && Sound.muted()){ text('MUTED', W - 40, H - 170, 18, '#a9a1ff', 'right', 700); }
