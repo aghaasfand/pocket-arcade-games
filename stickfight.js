@@ -36,17 +36,25 @@ window.addEventListener('resize', resize); resize();
 
 /* ---------------- keyboard ---------------- */
 var KEYS = [
-  {name: 'P1', left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], a: ['KeyF'], b: ['KeyG'], c: ['KeyH'], label: 'W A S D  +  F G H'},
-  {name: 'P2', left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], a: ['Numpad1', 'KeyK'], b: ['Numpad2', 'KeyL'], c: ['Numpad3', 'Semicolon'], label: 'Arrows  +  Num 1 2 3  (or K L ;)'},
-  {name: 'P3', left: ['KeyJ'], right: ['KeyL'], up: ['KeyI'], down: ['Comma'], a: ['KeyU'], b: ['KeyO'], c: ['KeyP'], label: 'I J , L  +  U O P'},
-  {name: 'P4', left: ['Numpad4'], right: ['Numpad6'], up: ['Numpad8'], down: ['Numpad5'], a: ['Numpad7'], b: ['Numpad9'], c: ['NumpadDivide'], label: 'Num 4 5 6 8  +  Num 7 9 /'}
+  {name: 'P1', left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], a: ['KeyF'], b: ['KeyG'], c: ['KeyH'], label: 'W A S D  +  F G H', short: 'WASD + FGH', join: 'F'},
+  {name: 'P2', left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], a: ['Numpad1', 'KeyK'], b: ['Numpad2', 'Period'], c: ['Numpad3', 'Quote'], label: "Arrows  +  Num 1 2 3  (or K . ')", short: 'Arrows + Num 123', join: 'Num 1 / K'},
+  {name: 'P3', left: ['KeyJ'], right: ['KeyL'], up: ['KeyI'], down: ['Comma'], a: ['KeyU'], b: ['KeyO'], c: ['KeyP'], label: 'I J , L  +  U O P', short: 'IJ,L + UOP', join: 'U'},
+  {name: 'P4', left: ['Numpad4'], right: ['Numpad6'], up: ['Numpad8'], down: ['Numpad5'], a: ['Numpad7'], b: ['Numpad9'], c: ['NumpadDivide'], label: 'Num 4 5 6 8  +  Num 7 9 /', short: 'Num 4568 + 7 9 /', join: 'Num 7'},
+  /* P5-P8: phone controllers (Pocket Arcade TV app). No key is shared with another set or with M / N (mute), - = (fighters), Esc, Enter, Space. */
+  {name: 'P5', left: ['KeyC'], right: ['KeyB'], up: ['KeyT'], down: ['KeyV'], a: ['KeyE'], b: ['KeyR'], c: ['KeyQ'], label: 'T C V B  +  E R Q', short: 'TCVB + ERQ', join: 'E'},
+  {name: 'P6', left: ['KeyZ'], right: ['Digit1'], up: ['KeyY'], down: ['KeyX'], a: ['Digit2'], b: ['Digit3'], c: ['Digit4'], label: 'Y Z X 1  +  2 3 4', short: 'YZX1 + 234', join: '2'},
+  {name: 'P7', left: ['Digit7'], right: ['Digit8'], up: ['Digit5'], down: ['Digit6'], a: ['Digit9'], b: ['Digit0'], c: ['Semicolon'], label: '5 6 7 8  +  9 0 ;', short: '5678 + 90;', join: '9'},
+  {name: 'P8', left: ['Backslash'], right: ['NumpadMultiply'], up: ['BracketLeft'], down: ['BracketRight'], a: ['Numpad0'], b: ['NumpadDecimal'], c: ['NumpadEnter'], label: '[ ] \\ Num*  +  Num 0 . Enter', short: '[ ] \\ Num*', join: 'Num 0'}
 ];
-// P3 right is KeyL, P2 alt B is KeyL: resolved by context in keyOwner().
+// P2's backup keys (K . ') no longer share a key with any other set (before: P2 backup B = L = P3 right).
 var held = {}, pressed = {}, released = {};
 var anyKeyQueue = [];
 function codeOf(e){
   var c = e.code;
   if (c && c !== 'Unidentified') return c;
+  var kc = e.keyCode;
+  if (kc >= 96 && kc <= 105) return 'Numpad' + (kc - 96);
+  if (kc === 106) return 'NumpadMultiply'; if (kc === 111) return 'NumpadDivide'; if (kc === 110) return 'NumpadDecimal';
   var k = e.key || '';
   if (k.length === 1){ if (k === ' ') return 'Space'; if (k === ';') return 'Semicolon'; if (k === ',') return 'Comma'; if (k === '/') return 'NumpadDivide';
     var u = k.toUpperCase(); if (u >= 'A' && u <= 'Z') return 'Key' + u; if (u >= '0' && u <= '9') return 'Digit' + u; }
@@ -1037,7 +1045,7 @@ function step(dt){
 /* ---------------- UI / menus ---------------- */
 var menuItems = ['VS COMPUTER', 'MULTIPLAYER', 'HOW TO PLAY'];
 function openLobby(){
-  G.scene = 'lobby'; G.lobby = [false, false, false, false]; G.lobbyHold = 0; G.lobbyHoldSlot = -1;
+  G.scene = 'lobby'; G.lobby = [false, false, false, false, false, false, false, false]; G.lobbyHold = 0; G.lobbyHoldSlot = -1;
   G.stage = SF.Stages.make(0); SF.Stages.update(G.stage, 0);
   if (Sound.setScene) Sound.setScene('lobby');
 }
@@ -1381,7 +1389,7 @@ function drawHelp(){
   ];
   for (var i = 0; i < lines.length; i++) text(lines[i], 320, 240 + i * 48, 23, '#e6e2ff', 'left', 600);
   text('KEYBOARD', 320, 650, 28, '#ffee00');
-  for (i = 0; i < KEYS.length; i++) text(KEYS[i].name + ':   ' + KEYS[i].label + '     (A B C = attack, pick up / grab, guard)', 320, 695 + i * 40, 24, '#fff', 'left', 700);
+  for (i = 0; i < KEYS.length; i++) text(KEYS[i].name + ':   ' + KEYS[i].label + (i < 4 ? '     (A B C = attack, pick up / grab, guard)' : '     (phone controller)'), 320, 695 + i * 22, 19, '#fff', 'left', 700);
   text('Menus: arrows + Enter. In a match Esc = menu. M = mute.', 320, 880, 22, '#cfc9ff', 'left', 600);
   text('Press Enter or Esc to close', W / 2, 950, 22, '#a9a1ff', 'center', 700);
 }
@@ -1395,19 +1403,19 @@ function drawLobby(){
   rr(g, 60, 720, 1240, 40, 18, '#463c8c');
   var joined = 0, s;
   for (s = 0; s < KEYS.length; s++){
-    var x = 180 + s * 280;
+    var x = 135 + s * 150;
     if (G.lobby[s]){
       var col = COLORS[joined];
-      g.strokeStyle = col; g.lineWidth = 5; g.beginPath(); g.ellipse(x, 722, 70, 16, 0, 0, TAU); g.stroke();
-      drawStick({x: x, y: 720, scale: 1.7, color: col, pose: POSES.idle, face: 1});
-      text('P' + (s + 1) + (joined === 0 ? ' · host' : ''), x, 810, 28, col, 'center');
+      g.strokeStyle = col; g.lineWidth = 5; g.beginPath(); g.ellipse(x, 722, 52, 13, 0, 0, TAU); g.stroke();
+      drawStick({x: x, y: 720, scale: 1.25, color: col, pose: POSES.idle, face: 1});
+      text('P' + (s + 1) + (joined === 0 ? ' · host' : ''), x, 810, 26, col, 'center');
       joined++;
     } else {
-      drawStick({x: x, y: 720, scale: 1.7, color: '#b9b2ff', pose: POSES.idle, face: 1, alpha: 0.22, eyes: false});
-      text('P' + (s + 1), x, 810, 28, '#8f86e0', 'center');
-      text('press ' + (s === 0 ? 'F' : s === 1 ? 'Num 1 / K' : s === 2 ? 'U' : 'Num 7') + ' to join', x, 842, 20, '#a9a1ff', 'center', 600);
+      drawStick({x: x, y: 720, scale: 1.25, color: '#b9b2ff', pose: POSES.idle, face: 1, alpha: 0.22, eyes: false});
+      text('P' + (s + 1), x, 810, 26, '#8f86e0', 'center');
+      text('press ' + KEYS[s].join, x, 842, 17, '#a9a1ff', 'center', 600);
     }
-    text(KEYS[s].label, x, 880, 19, '#cfc9ff', 'center', 600);
+    text(KEYS[s].short, x, 880, 15, '#cfc9ff', 'center', 600);
   }
   // side panel
   rr(g, 1380, 60, 480, 760, 28, '#322d78');
@@ -1425,7 +1433,7 @@ function drawLobby(){
   text('Empty seats become bots.', 1620, 650, 22, '#a9a1ff', 'center', 600);
   text('Up to 8 fighters on stage.', 1620, 685, 22, '#a9a1ff', 'center', 600);
   rr(g, 60, 940, 360, 70, 35, '#ffee00'); text('Hold A to start', 240, 986, 32, '#1a1640', 'center');
-  text('Press A (F / Num 1 or K / U / Num 7) to join. Esc = back.', 450, 985, 22, '#cfc9ff', 'left', 600);
+  text('Press your A key (shown under each seat) to join. P5-P8 are for phones. Esc = back.', 450, 985, 22, '#cfc9ff', 'left', 600);
 }
 function drawOver(){
   var st = G.stage; st.draw(g, W, H, G.stageT, st);
@@ -1511,4 +1519,6 @@ SF.debug = {
   spawnDrop: spawnDrop,
   ITEMS: ITEMS
 };
+  /* Shell bridge (UD-9 site controller): lets the hub read the current scene. Read-only. */
+  SF.shell = {scene: function(){ return G.scene; }};
 })();

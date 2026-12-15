@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:,">
+<title>Controller - Pocket Arcade Games</title>
+<link rel="stylesheet" href="pad.css">
+</head>
+<body class="m-remote">
+<div class="top"><span class="dot" id="dot"></span><span id="status">CONNECTING&hellip;</span><span class="grow"></span><span class="topbtns" id="hubToggle"><button class="tb" id="toRemote">REMOTE</button><button class="tb" id="toMouse">MOUSE</button></span><button class="tb menu" id="menuBtn">&#9776; Menu</button></div>
+<div class="me" id="me"><div class="av" id="av">-</div><span id="meName">Player</span><small id="hostTag" style="display:none">HOST</small></div>
+
+<!-- HUB: TV remote -->
+<div class="view" id="vRemote">
+  <div class="mode">TV CONTROLLER<b>Pick a game</b></div>
+  <div class="pad">
+    <div class="k up" data-b="up">&#9650;</div><div class="k lf" data-b="left">&#9664;</div><div class="mid"></div><div class="k rt" data-b="right">&#9654;</div><div class="k down" data-b="down">&#9660;</div>
+  </div>
+  <div class="btns"><div class="back" data-b="back">&#8617; Back</div><div class="ok" data-b="ok">OK</div></div>
+  <div class="hint">Move the highlight on the TV and press OK to open a game.<br>Switch to MOUSE to use a cursor.</div>
+</div>
+
+<!-- HUB: mouse -->
+<div class="view" id="vMouse">
+  <div class="mode">MOUSE<b>Point and click</b></div>
+  <div class="mouseRow">
+    <div class="track" id="track"><span>Slide your finger to move the cursor<br><b>Tap to click</b></span></div>
+    <div class="scroll" id="scroll"><span>&#9650;</span><em>SCROLL</em><span>&#9660;</span></div>
+  </div>
+  <div class="btns"><div class="clickL" id="clickL">CLICK</div></div>
+</div>
+
+<!-- EYEBALL: left / right -->
+<div class="view" id="vLr">
+  <div class="sw">EYEBALL &middot; controller switched to <b>&#9664; &#9654;</b> automatically</div>
+  <div class="lrRow">
+    <div class="btn l" data-b="left"><div class="tri"></div>LEFT</div>
+    <div class="btn r" data-b="right"><div class="tri"></div>RIGHT</div>
+  </div>
+  <div class="hold">Hold &#9664; &#9654; together to start</div>
+</div>
+
+<!-- STICK FIGHT: arrows + A B C -->
+<div class="view" id="vAbc">
+  <div class="sw">STICK FIGHT &middot; controller switched to <b>arrows + A B C</b> automatically</div>
+  <div class="abcRow">
+    <div class="pad small">
+      <div class="k up" data-b="up">&#9650;</div><div class="k lf" data-b="left">&#9664;</div><div class="mid"></div><div class="k rt" data-b="right">&#9654;</div><div class="k down" data-b="down">&#9660;</div>
+    </div>
+    <div class="abc">
+      <div class="ab cC" data-b="c">C<small>GUARD</small></div>
+      <div class="ab bB" data-b="b">B<small>GRAB</small></div>
+      <div class="ab aA" data-b="a">A<small>PUNCH</small></div>
+    </div>
+  </div>
+  <div class="hint abcHint">Lobby: <b>A</b> joins &middot; hold <b>A</b> to start &middot; Menu: arrows + <b>A</b> = OK</div>
+</div>
+
+<div class="overlay" id="overlay"><div><b id="ovTitle">Connecting&hellip;</b><span id="ovText"></span><a id="ovLink" href="index.html" style="display:none">Open the games hub</a></div></div>
+
+<script src="peerjs.min.js"></script>
+<script src="mqttlite.js"></script>
+<script src="link.js"></script>
+<script src="pad.js"></script>
+</body>
+</html>

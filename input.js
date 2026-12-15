@@ -29,6 +29,8 @@ var actionCbs = [];
 function codeOf(e){
   var c = e.code;
   if (c && c !== 'Unidentified') return c;
+  var kc = e.keyCode;   // injected Android key events can arrive with an empty code and key "Unidentified" for numpad keys
+  if (kc >= 96 && kc <= 105) return 'Numpad' + (kc - 96);
   var k = e.key || '';
   if (k.length === 1){ if (k === ' ') return 'Space'; var u = k.toUpperCase(); if (u >= 'A' && u <= 'Z') return 'Key' + u; if (u >= '0' && u <= '9') return 'Digit' + u; }
   return k;   // ArrowLeft, Enter, Escape ...

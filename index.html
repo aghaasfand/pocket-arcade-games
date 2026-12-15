@@ -6,27 +6,51 @@
 <link rel="icon" href="data:,">
 <title>Pocket Arcade Games</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="hub.css">
 </head>
 <body>
-<div class="wrap">
-  <header><div class="logo"><i></i></div><div class="brand">POCKET ARCADE GAMES</div></header>
+<div class="wrap" id="hub">
+  <header>
+    <div class="logo"><i></i></div><div class="brand">POCKET ARCADE GAMES</div>
+    <div class="status" id="status">&#9679; Starting room&hellip;</div>
+  </header>
   <h1>Pick a game</h1>
-  <p class="sub">Party games you can play right here in the browser. No install.</p>
-  <div class="grid">
-    <a class="card" href="eyeball.html" id="eyeball" autofocus>
-      <canvas id="art" width="640" height="360"></canvas>
-      <div class="meta"><h2>EYEBALL</h2><p>Pong for up to 8. Lose the ball, lose an eye.</p>
-        <span class="chip live">PLAY NOW</span><span class="chip">1 player + bots</span><span class="chip">2-8 players soon</span></div>
-    </a>
-    <a class="card" href="stickfight.html" id="stickfight">
-      <canvas id="artStick" width="640" height="360"></canvas>
-      <div class="meta"><h2>STICK FIGHT</h2><p>Knock everyone off the stage. Up to 8 fighters, keyboard or vs bots.</p>
-        <span class="chip live">PLAY NOW</span><span class="chip">1-4 keyboard players</span><span class="chip">up to 8 fighters</span></div>
-    </a>
-    <div class="soon"><div><b>More games coming</b>New party games land here.</div></div>
+  <p class="sub">Scan the code with a phone. The phone becomes the controller.</p>
+  <div class="main">
+    <div class="left">
+      <div class="grid">
+        <a class="card focus" href="eyeball.html" id="eyeball" data-game="eyeball">
+          <div class="tag">SELECTED</div>
+          <canvas id="art" width="640" height="360"></canvas>
+          <div class="meta"><h2>EYEBALL</h2><p>Pong for up to 8. Lose the ball, lose an eye.</p>
+            <span class="chip live">PLAY NOW</span><span class="chip">1-5 phones</span><span class="chip">controller: &#9664; &#9654;</span></div>
+        </a>
+        <a class="card" href="stickfight.html" id="stickfight" data-game="stickfight">
+          <canvas id="artStick" width="640" height="360"></canvas>
+          <div class="meta"><h2>STICK FIGHT</h2><p>Knock everyone off the stage. Up to 8 fighters.</p>
+            <span class="chip live">PLAY NOW</span><span class="chip">1-8 phones</span><span class="chip">controller: arrows + A B C</span></div>
+        </a>
+      </div>
+      <div class="hint"><b>D-pad</b> on any phone moves the highlight &middot; <b>OK</b> opens the game &middot; <b>mouse</b> mode moves the cursor &middot; keyboard arrows + Enter also work.</div>
+    </div>
+    <aside class="side">
+      <h3>JOIN WITH YOUR PHONE</h3><h2>Scan to play</h2>
+      <div class="qrbox" id="qr"></div>
+      <div class="roomlbl">ROOM CODE</div><div class="room" id="room">----</div>
+      <div class="url" id="joinurl">pad.html</div>
+      <div class="players" id="players"><div class="nopl">No phones yet. Scan the QR code to join.</div></div>
+    </aside>
   </div>
-  <footer>Draft build &middot; keyboard (arrows / A D) or touch &middot; multiplayer with phones comes next.</footer>
+  <footer>Keyboard (arrows / A D) or phone controllers &middot; phones join by scanning the QR code.</footer>
 </div>
+<iframe id="game" title="game" allow="autoplay; fullscreen"></iframe>
+<div id="cursor"><svg width="34" height="34" viewBox="0 0 34 34"><path d="M4 2 L4 27 L10.5 21 L15 31 L19.5 29 L15 19.5 L24 19 Z" fill="#ffee00" stroke="#1a1640" stroke-width="2.2" stroke-linejoin="round"/></svg><span id="cursorTag"></span></div>
+<div id="toast"></div>
 <script src="landing.js"></script>
+<script src="qrcode.js"></script>
+<script src="peerjs.min.js"></script>
+<script src="mqttlite.js"></script>
+<script src="link.js"></script>
+<script src="hub.js"></script>
 </body>
 </html>
