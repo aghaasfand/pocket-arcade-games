@@ -99,7 +99,13 @@ var POSES = {
   jump:   {hd: [4, -98], nk: [2, -84], hp: [0, -48], h1: [18, -100], h2: [-16, -96], f1: [14, -14], f2: [-10, -8], k1: [16, -30], k2: [-12, -28], e1: [12, -90], e2: [-10, -88]},
   swing:  {hd: [4, -97], nk: [2, -83], hp: [0, -46], h1: [34, -100], h2: [26, -92], f1: [16, 0], f2: [-16, 0], k1: [10, -24], k2: [-10, -24], e1: [20, -90], e2: [14, -86]},
   swing2: {hd: [6, -95], nk: [3, -82], hp: [0, -46], h1: [40, -62], h2: [32, -58], f1: [16, 0], f2: [-16, 0], k1: [10, -24], k2: [-10, -24], e1: [24, -78], e2: [18, -74]},
-  ledge:  {hd: [2, -96], nk: [0, -82], hp: [0, -44], h1: [10, -118], h2: [4, -116], f1: [8, -2], f2: [-6, 0], k1: [6, -24], k2: [-4, -22], e1: [6, -100], e2: [2, -98]},
+  ledge:  {hd: [4, -94], nk: [2, -80], hp: [0, -42], h1: [18, -120], h2: [6, -114], f1: [12, 2], f2: [-6, 4], k1: [10, -22], k2: [-2, -18], e1: [14, -102], e2: [4, -96]},
+  /* pull-up: hands stay near the lip while the body rises, then a knee comes up */
+  /* pull: hands stay on the lip, knees come up. mantle: one foot plants, then stand */
+  climb1: {hd: [6, -68], nk: [3, -56], hp: [0, -30], h1: [10, -102], h2: [3, -98], f1: [18, -40], f2: [6, -22], k1: [14, -52], k2: [4, -36], e1: [8, -80], e2: [2, -76]},
+  climb2: {hd: [16, -62], nk: [12, -50], hp: [6, -26], h1: [22, -18], h2: [10, -12], f1: [28, -36], f2: [-8, 2], k1: [20, -22], k2: [-2, -12], e1: [18, -30], e2: [8, -22]},
+  climb3: {hd: [3, -92], nk: [1, -78], hp: [0, -42], h1: [16, -58], h2: [-8, -56], f1: [12, 0], f2: [-10, 0], k1: [8, -22], k2: [-6, -22], e1: [12, -64], e2: [-2, -62]},
+  dragged:{hd: [8, -90], nk: [5, -76], hp: [-4, -42], h1: [34, -72], h2: [28, -58], f1: [-18, 5], f2: [8, 3], k1: [-10, -14], k2: [2, -12], e1: [22, -68], e2: [16, -58]},
   taunt:  {hd: [0, -98], nk: [0, -84], hp: [0, -46], h1: [18, -100], h2: [-18, -100], f1: [12, 0], f2: [-12, 0], k1: [8, -24], k2: [-8, -24], e1: [12, -92], e2: [-12, -92]},
   crouch: {hd: [2, -70], nk: [0, -58], hp: [0, -30], h1: [18, -40], h2: [-12, -40], f1: [16, 0], f2: [-16, 0], k1: [20, -16], k2: [-18, -16], e1: [12, -46], e2: [-6, -46]}
 };
@@ -174,10 +180,14 @@ var ITEMS = {
   boomerang: {name: 'Boomerang', kind: 'thrown', uses: 4, dmg: 9, kb: 380},
   bomb:      {name: 'Bouncy bomb', kind: 'thrown', uses: 3, dmg: 18, kb: 760},
   pistol:    {name: 'Pistol', kind: 'ranged', uses: 6, dmg: 7, kb: 300},
+  ak:        {name: 'AK-47', kind: 'ranged', uses: 18, dmg: 4, kb: 150},
+  shotgun:   {name: 'Shotgun', kind: 'ranged', uses: 5, dmg: 3, kb: 86},
+  sniper:    {name: 'Sniper rifle', kind: 'ranged', uses: 4, dmg: 17, kb: 540},
+  rocket:    {name: 'Missile launcher', kind: 'ranged', uses: 3, dmg: 22, kb: 740},
   shield:    {name: 'Shield', kind: 'power'},
   jetpack:   {name: 'Jetpack', kind: 'power', fuel: 6}
 };
-var ITEM_KEYS = ['bat', 'sword', 'pan', 'boomerang', 'bomb', 'pistol', 'shield', 'jetpack'];
+var ITEM_KEYS = ['bat', 'sword', 'pan', 'boomerang', 'bomb', 'pistol', 'ak', 'shotgun', 'sniper', 'rocket', 'shield', 'jetpack'];
 var ITEM_LIFE = 30;
 
 function drawItemIcon(g, k, x, y, s, rot){
@@ -189,6 +199,26 @@ function drawItemIcon(g, k, x, y, s, rot){
   if (k === 'boomerang'){ g.strokeStyle = '#d9a35a'; g.lineWidth = 14; g.beginPath(); g.moveTo(-40, 26); g.quadraticCurveTo(-10, -50, 40, -10); g.stroke(); }
   if (k === 'bomb'){ g.fillStyle = '#2a2a34'; g.beginPath(); g.arc(-4, 10, 32, 0, 7); g.fill(); R(6, -30, 12, 14, 3, '#555'); g.strokeStyle = '#d9a35a'; g.lineWidth = 4; g.beginPath(); g.moveTo(12, -30); g.quadraticCurveTo(26, -46, 36, -34); g.stroke(); g.fillStyle = '#ffee00'; g.beginPath(); g.arc(38, -32, 7, 0, 7); g.fill(); }
   if (k === 'pistol'){ R(-36, -22, 62, 18, 4, '#6b7382'); R(-30, -6, 16, 34, 4, '#4a4f5a'); R(-6, -6, 14, 8, 2, '#4a4f5a'); }
+  if (k === 'ak'){
+    R(-48, -8, 22, 12, 2, '#7a4e28'); R(-28, -12, 46, 12, 2, '#2a2d33'); R(16, -10, 36, 7, 2, '#1a1c20'); R(48, -12, 6, 11, 1, '#3a3e46');
+    R(-30, 0, 8, 16, 2, '#5a3a22'); R(8, -20, 4, 8, 1, '#2a2d33');
+    g.fillStyle = '#3a2e24'; g.beginPath(); g.moveTo(-8, 0); g.lineTo(2, 0); g.quadraticCurveTo(0, 18, -14, 24); g.lineTo(-20, 16); g.quadraticCurveTo(-12, 12, -8, 0); g.closePath(); g.fill();
+  }
+  if (k === 'shotgun'){
+    R(-50, -6, 26, 12, 2, '#8a5a28'); R(-26, -10, 28, 14, 2, '#4a3424'); R(0, -8, 52, 6, 2, '#2c2e34'); R(0, 0, 40, 5, 2, '#3e4148');
+    R(14, 4, 16, 8, 2, '#7a5230'); R(-22, 4, 8, 16, 2, '#3a2a1c');
+  }
+  if (k === 'sniper'){
+    R(-52, -5, 24, 10, 2, '#5a4030'); R(-30, -8, 24, 12, 2, '#2a2e28'); R(-8, -5, 64, 5, 1, '#1c1e22'); R(52, -7, 8, 9, 1, '#3a3e44');
+    R(-4, -18, 28, 8, 3, '#1a1e24'); R(-28, 4, 8, 14, 2, '#2a2420');
+    g.strokeStyle = '#9eb4c8'; g.lineWidth = 2; g.beginPath(); g.moveTo(4, -14); g.lineTo(4, -8); g.moveTo(16, -14); g.lineTo(16, -8); g.stroke();
+  }
+  if (k === 'rocket'){
+    R(-50, -14, 92, 24, 8, '#3d4a32'); R(-42, -8, 70, 8, 3, '#7d8f58'); R(-58, -18, 14, 32, 4, '#2a3324');
+    R(-16, 8, 10, 16, 2, '#2a3324'); R(-6, -24, 22, 10, 3, '#22262a');
+    g.fillStyle = '#e4e7ee'; g.beginPath(); g.moveTo(40, -6); g.lineTo(58, 0); g.lineTo(40, 6); g.closePath(); g.fill();
+    g.fillStyle = '#ff5a2a'; g.beginPath(); g.arc(44, 0, 3.5, 0, 7); g.fill();
+  }
   if (k === 'shield'){ g.fillStyle = '#9fd3ff'; g.beginPath(); g.moveTo(0, -44); g.lineTo(36, -30); g.lineTo(32, 10); g.quadraticCurveTo(20, 38, 0, 48); g.quadraticCurveTo(-20, 38, -32, 10); g.lineTo(-36, -30); g.closePath(); g.fill(); g.fillStyle = '#4f8fc0'; g.beginPath(); g.arc(0, -2, 12, 0, 7); g.fill(); }
   if (k === 'jetpack'){ R(-26, -34, 22, 60, 9, '#c9ced8'); R(4, -34, 22, 60, 9, '#c9ced8'); g.fillStyle = '#ff9d2e'; [[-15], [15]].forEach(function(p){ g.beginPath(); g.moveTo(p[0] - 8, 28); g.lineTo(p[0], 52); g.lineTo(p[0] + 8, 28); g.fill(); }); }
   g.restore();
@@ -203,6 +233,12 @@ function heldItemDrawer(f){
     var hx = p.h1[0], hy = p.h1[1];
     var rot = -0.9;
     if (f.atk && f.atk.kind === 'swing') rot = swingItemRot(f.atk.t, f.atk.dur);
+    if (k === 'pistol' || k === 'ak' || k === 'shotgun' || k === 'sniper' || k === 'rocket'){
+      var kick = 0;
+      if (f.atk && f.atk.kind === 'shoot'){ var ku = f.atk.t / 0.12; if (ku > 1) ku = 1; kick = Math.sin(ku * Math.PI) * 0.35; }
+      drawItemIcon(gg, k, hx + 16, hy + 2, k === 'pistol' ? 0.55 : 0.5, -0.08 - kick);
+      return;
+    }
     drawItemIcon(gg, k, hx + 6, hy - 4, 0.55, rot);
   };
 }
@@ -276,7 +312,7 @@ function placeFighter(f, fromTop){
   f.px = f.x; f.py = f.y; f.vx = 0; f.vy = 0;
   f.ground = fromTop ? null : best.p; f.onGround = !fromTop;
   f.state = 'idle'; f.atk = null; f.tumble = false; f.rot = 0; f.stun = 0; f.holding = null; f.heldBy = null;
-  f.ledge = null; f.dmg = 0; f.jumps = 0; f.inv = fromTop ? 2.2 : 2.5; f.respawnT = 0; f.guard = false; f.charging = false;
+  f.ledge = null; f.climbing = false; f.climbLedge = null; f.dmg = 0; f.jumps = 0; f.inv = fromTop ? 2.2 : 2.5; f.respawnT = 0; f.guard = false; f.charging = false;
   f.item = null; f.itemT = 0; f.jetting = false;
   f.face = f.x < W / 2 ? 1 : -1;
   f.flipAge = -1; f.landAge = 9; f.landPow = 0; f.skid = 0; f.trail = 0; f.leanSm = 0; f.landKick = 0;
@@ -342,7 +378,7 @@ var ATTACKS = {
   bigkick:{dur: 0.46, hit0: 0.06, hit1: 0.22, dmg: 14, kb: 560, kbs: 6.2, reach: 104, ang: 0.7, pose: 'bigkick'},
   swing:  {dur: 0.34, hit0: 0.08, hit1: 0.2, dmg: 12, kb: 520, kbs: 5.0, reach: 108, ang: 0.6, pose: 'swing'}
 };
-function canAct(f){ return !f.out && f.respawnT <= 0 && f.stun <= 0 && !f.heldBy && !f.ledge && f.state !== 'ko'; }
+function canAct(f){ return !f.out && f.respawnT <= 0 && f.stun <= 0 && !f.heldBy && !f.ledge && !f.climbing && f.state !== 'ko'; }
 
 function startAttack(f, kind, power){
   var A = ATTACKS[kind];
@@ -359,7 +395,7 @@ function knockback(target, src, dmg, kb, kbs, ang, dir, big){
   target.vx = Math.cos(ang) * v * dir;
   target.vy = -Math.sin(ang) * v - 80;
   target.stun = clamp(0.18 + v / 1800, 0.18, 0.9);
-  target.ground = null; target.onGround = false; target.ledge = null;
+  target.ground = null; target.onGround = false; target.ledge = null; target.climbing = false; target.climbLedge = null;
   target.atk = null; target.charging = false; target.guard = false;
   target.tumble = v > 620;
   target.rot = 0; target.state = 'hit';
@@ -416,14 +452,14 @@ function tryGrab(f){
   var best = null, bd = 1e9;
   for (var j = 0; j < G.fighters.length; j++){
     var t = G.fighters[j];
-    if (t === f || t.out || t.respawnT > 0 || t.inv > 0 || t.heldBy || t.holding) continue;
+    if (t === f || t.out || t.respawnT > 0 || t.inv > 0 || t.heldBy || t.holding || t.climbing) continue;
     var dx = (t.x - f.x) * f.face;
     if (dx > -10 && dx < 78 && Math.abs(t.y - f.y) < 60 && dx < bd){ bd = dx; best = t; }
   }
   f.state = 'grabtry'; f.st = 0.22;
   if (!best){ snd('whiff'); return; }
   if (best.guard && best.item !== 'shield' && (f.x - best.x) * best.face > 0){ best.guard = false; }
-  if (best.ledge){ best.ledge = null; }
+  if (best.ledge){ best.ledge = null; best.climbing = false; }
   f.holding = best; best.heldBy = f; f.grabT = 0; best.stun = 0; best.atk = null; best.tumble = false; best.guard = false;
   best.ground = null; best.onGround = false;
   f.state = 'holding'; best.state = 'held';
@@ -442,8 +478,8 @@ function throwHeld(f, inp){
   if (dy < 0){ ang = dx !== 0 ? 1.05 : Math.PI / 2; }
   else if (dy > 0 && f.onGround){ ang = -0.0; v *= 0.8; }
   else if (dy > 0){ ang = -1.0; }
-  else ang = 0.45;
-  t.heldBy = null; f.holding = null; f.state = 'idle';
+  else ang = 0.28;
+  t.heldBy = null; f.holding = null; f.state = 'idle'; f.regrab = 0.4;
   t.dmg += 8;
   t.vx = Math.cos(ang) * v * dir; t.vy = -Math.sin(ang) * v;
   if (dy > 0 && f.onGround){ t.vy = 500; t.vx = dir * 300; }
@@ -464,18 +500,66 @@ function throwMelee(f){
 }
 
 /* items use via A */
+function isGun(k){ return k === 'pistol' || k === 'ak' || k === 'shotgun' || k === 'sniper' || k === 'rocket'; }
+function aimVector(f){
+  var inp = f.inp || {x: 0, y: 0};
+  var dx = inp.x || 0, dy = inp.y || 0;
+  if (dx === 0 && dy === 0){ dx = f.face || 1; dy = 0; }
+  var L = Math.sqrt(dx * dx + dy * dy) || 1;
+  return {x: dx / L, y: dy / L};
+}
+function pushProj(pr){
+  pr.px = pr.x; pr.py = pr.y;
+  if (!pr.hit) pr.hit = [];
+  pr.dead = false; pr.rot = pr.rot || 0; pr.age = pr.age || 0;
+  G.projs.push(pr);
+}
+function spendAmmo(f){
+  f.itemUses--;
+  if (f.itemUses <= 0){ poof(f.x, f.y - 70); f.item = null; f.itemT = 0; return false; }
+  return true;
+}
+function fireRound(f, kind){
+  var aim = aimVector(f), base = Math.atan2(aim.y, aim.x), i, ang, m, sp, spec;
+  function muzzle(a){ return {x: f.x + Math.cos(a) * 52, y: f.y - 74 + Math.sin(a) * 18}; }
+  if (kind === 'shotgun'){
+    var spreads = [-0.24, -0.12, 0, 0.12, 0.24];
+    for (i = 0; i < spreads.length; i++){
+      ang = base + spreads[i] + rnd(-0.02, 0.02);
+      m = muzzle(ang); sp = rnd(920, 1080);
+      pushProj({type: 'pellet', x: m.x, y: m.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, owner: f, life: 0.22, dmg: 3, kb: 86, kbs: 0.65, hang: 0.18});
+    }
+    snd('shot'); spendAmmo(f); return;
+  }
+  if (kind === 'rocket'){
+    m = muzzle(base); sp = 520;
+    pushProj({type: 'rocket', x: m.x, y: m.y, vx: Math.cos(base) * sp, vy: Math.sin(base) * sp, owner: f, life: 2.4, dmg: 22, kb: 740, kbs: 5.8, radius: 175});
+    snd('shot'); spendAmmo(f); return;
+  }
+  spec = kind === 'sniper'
+    ? {type: 'sniper', sp: 2400, life: 0.48, dmg: 17, kb: 540, kbs: 4.6, hang: 0.08, big: true, spread: 0}
+    : kind === 'ak'
+    ? {type: 'bullet', sp: 1480, life: 0.7, dmg: 4, kb: 150, kbs: 1.15, hang: 0.16, spread: 0.045}
+    : {type: 'bullet', sp: 1500, life: 1.1, dmg: 7, kb: 260, kbs: 2.4, hang: 0.2, spread: 0};
+  ang = base + (spec.spread ? rnd(-spec.spread, spec.spread) : 0);
+  m = muzzle(ang);
+  pushProj({type: spec.type, x: m.x, y: m.y, vx: Math.cos(ang) * spec.sp, vy: Math.sin(ang) * spec.sp, owner: f, life: spec.life, dmg: spec.dmg, kb: spec.kb, kbs: spec.kbs, hang: spec.hang, big: spec.big});
+  G.parts.push({x: m.x, y: m.y, vx: Math.cos(ang) * 80, vy: Math.sin(ang) * 80, life: 0.08, t: 0, col: '#ffee00', r: kind === 'sniper' ? 7 : 4, grav: 0});
+  snd('shot'); spendAmmo(f);
+}
 function useItemA(f){
   var k = f.item, D = ITEMS[k];
   if (!D) return false;
   if (D.kind === 'melee'){ if (!f.atk) startAttack(f, 'swing'); return true; }
-  if (k === 'pistol'){
+  if (isGun(k)){
     if (f.atk) return true;
-    f.atk = {kind: 'shoot', t: 0, dur: 0.28, hit: []};
-    var dir = f.inp && f.inp.y < 0 ? 0 : f.face;
-    G.projs.push({type: 'bullet', x: f.x + f.face * 46, y: f.y - (dir === 0 ? 120 : 72), px: 0, py: 0, vx: dir === 0 ? 0 : f.face * 1500, vy: dir === 0 ? -1500 : 0, owner: f, life: 1.2, rot: 0, hit: [], dead: false});
-    G.projs[G.projs.length - 1].px = G.projs[G.projs.length - 1].x; G.projs[G.projs.length - 1].py = G.projs[G.projs.length - 1].y;
-    f.itemUses--; snd('shot');
-    if (f.itemUses <= 0){ poof(f.x, f.y - 70); f.item = null; }
+    if (f.itemUses <= 0){ f.item = null; return true; }
+    var dur = k === 'ak' ? 0.4 : k === 'shotgun' ? 0.48 : k === 'sniper' ? 0.55 : k === 'rocket' ? 0.42 : 0.28;
+    var burstLeft = 0;
+    if (k === 'ak'){ burstLeft = 2; if (f.itemUses < 3) burstLeft = f.itemUses - 1; if (burstLeft < 0) burstLeft = 0; }
+    f.atk = {kind: 'shoot', t: 0, dur: dur, hit: [], gun: k, burstLeft: burstLeft, burstAcc: 0};
+    fireRound(f, k);
+    if (!f.item) f.atk.burstLeft = 0;
     return true;
   }
   if (k === 'boomerang' || k === 'bomb'){
@@ -561,20 +645,37 @@ function updateDrops(dt){
 }
 
 /* ---------------- projectiles ---------------- */
-function explode(pr){
-  burst(pr.x, pr.y, '#ff9d2e', 22, 620); burst(pr.x, pr.y, '#ffee00', 10, 380); snd('boom'); shake(18); G.slowmo = Math.max(G.slowmo, 0.3);
+function explode(pr, dmg, radius, kb, kbs){
+  if (dmg == null) dmg = 18;
+  if (radius == null) radius = 150;
+  if (kb == null) kb = 620;
+  if (kbs == null) kbs = 5.5;
+  burst(pr.x, pr.y, '#ff9d2e', 22, 620); burst(pr.x, pr.y, '#ffee00', 10, 380); burst(pr.x, pr.y, '#ff4b3b', 8, 480);
+  snd('boom'); shake(18); G.slowmo = Math.max(G.slowmo, 0.3);
   for (var j = 0; j < G.fighters.length; j++){
     var t = G.fighters[j];
     if (t.out || t.respawnT > 0 || t.inv > 0 || t.state === 'ko') continue;
     if (t === pr.owner && pr.age < 0.3) continue;
     var dx = t.x - pr.x, dy = (t.y - 55) - pr.y, dist = Math.sqrt(dx * dx + dy * dy);
-    if (dist < 150){
+    if (dist < radius){
       var dir = dx >= 0 ? 1 : -1; if (Math.abs(dx) < 8) dir = pick([-1, 1]);
       if (t.guard && t.item !== 'shield') breakGuard(t);
-      knockback(t, pr.owner, 18 * (1 - dist / 300), 620, 5.5, 0.7, dir, true);
+      knockback(t, pr.owner, dmg * (1 - dist / (radius * 2)), kb, kbs, 0.7, dir, true);
     }
   }
   pr.dead = true;
+}
+function rocketHitsPlat(pr){
+  var st = G.stage, k, p, sy;
+  if (!st) return false;
+  for (k = 0; k < st.plats.length; k++){
+    p = st.plats[k];
+    if (pr.x < p.cx - 6 || pr.x > p.cx + p.w + 6) continue;
+    sy = surf(p, pr.x);
+    if ((pr.py - sy) * (pr.y - sy) <= 0) return true;
+    if (pr.y >= sy && pr.y <= sy + 36 && pr.py > sy - 8) return true;
+  }
+  return false;
 }
 function updateProjs(dt){
   var st = G.stage;
@@ -592,6 +693,7 @@ function updateProjs(dt){
       if (L < 40 && !o.out){ pr.dead = true; }
     }
     if (pr.type === 'bomb' || pr.melee) pr.vy += 1500 * dt;
+    if (pr.type === 'rocket') pr.vy += 90 * dt;
     if (pr.type === 'boomerang' && !pr.returning) pr.vy += 120 * dt;
     pr.x += pr.vx * dt; pr.y += pr.vy * dt;
     // bounce on platforms
@@ -616,14 +718,22 @@ function updateProjs(dt){
         if (t === pr.owner && pr.type === 'bomb') continue;
         if (t.inv > 0) continue;
         if (pr.hit.indexOf(t) >= 0) continue;
-        if (Math.abs(t.x - pr.x) < 38 && pr.y > t.y - 115 && pr.y < t.y + 6){
+        var hitR = pr.type === 'pellet' ? 26 : pr.type === 'rocket' ? 32 : pr.type === 'sniper' ? 34 : 38;
+        if (Math.abs(t.x - pr.x) < hitR && pr.y > t.y - 115 && pr.y < t.y + 8){
           pr.hit.push(t);
           var dir = pr.vx >= 0 ? 1 : -1;
           if (pr.type === 'bomb'){ explode(pr); break; }
+          if (pr.type === 'rocket'){
+            if (t.guard && t.item === 'shield'){ snd('guard'); burst(t.x, t.y - 60, '#9fd3ff', 6, 220); pr.dead = true; break; }
+            explode(pr, pr.dmg || 22, pr.radius || 170, pr.kb || 740, pr.kbs || 5.8); break;
+          }
           var facing = (pr.x - t.x) * t.face > 0 || true;
           if (t.guard && t.item === 'shield'){ snd('guard'); burst(t.x, t.y - 60, '#9fd3ff', 5, 200); if (pr.type !== 'boomerang') pr.dead = true; continue; }
           if (t.guard) breakGuard(t);
-          if (pr.type === 'bullet'){ knockback(t, pr.owner, 7, 260, 2.4, 0.2, dir, false); snd('punch'); pr.dead = true; }
+          if (pr.type === 'bullet' || pr.type === 'pellet' || pr.type === 'sniper'){
+            knockback(t, pr.owner, pr.dmg || 7, pr.kb || 260, pr.kbs || 2.4, pr.hang || 0.2, dir, !!pr.big);
+            snd(pr.type === 'sniper' ? 'kick' : 'punch'); pr.dead = true;
+          }
           else if (pr.type === 'boomerang'){ knockback(t, pr.owner, 9, 340, 3.2, 0.35, dir, false); snd('throwHit'); }
           else if (pr.melee){ knockback(t, pr.owner, 16, 640, 6, 0.6, dir, true); snd('throwHit'); pr.dead = true; }
           if (pr.dead) break;
@@ -631,11 +741,119 @@ function updateProjs(dt){
       }
     }
     if (pr.type === 'bomb' && !pr.dead && pr.life <= 0) explode(pr);
-    if (pr.x < -200 || pr.x > W + 200 || pr.y > H + 200 || (pr.life <= 0 && pr.type !== 'bomb')) pr.dead = true;
+    if (pr.type === 'rocket' && !pr.dead && (pr.life <= 0 || rocketHitsPlat(pr))) explode(pr, pr.dmg || 22, pr.radius || 170, pr.kb || 740, pr.kbs || 5.8);
+    if (pr.type === 'rocket' && !pr.dead && Math.random() < 0.65){
+      G.parts.push({x: pr.x - pr.vx * 0.02, y: pr.y - pr.vy * 0.02, vx: rnd(-24, 24), vy: rnd(-24, 24), life: 0.28, t: 0, col: pick(['#ff9d2e', '#888899', '#ffee66']), r: rnd(3, 6), grav: -30, puff: true});
+    }
+    if (pr.x < -200 || pr.x > W + 200 || pr.y > H + 200 || (pr.life <= 0 && pr.type !== 'bomb' && pr.type !== 'rocket')) pr.dead = true;
     if (pr.dead){
       if (pr.type === 'boomerang' && pr.owner && pr.owner.item === 'boomerang' && pr.owner.itemUses <= 0){ /* already cleared */ }
       G.projs.splice(i, 1);
     }
+  }
+}
+
+/* ---------------- ledges ---------------- */
+function ledgeEdgeX(p, side){ return side < 0 ? p.cx : p.cx + p.w; }
+function findLedge(f, reach, yAbove, yBelow, minVy){
+  if (!f || f.vy < minVy || f.holding || f.heldBy || f.climbing || !G.stage) return null;
+  var best = null, bd = 1e9, k, s, p, ex, ey, dx;
+  for (k = 0; k < G.stage.plats.length; k++){
+    p = G.stage.plats[k];
+    for (s = -1; s <= 1; s += 2){
+      ex = ledgeEdgeX(p, s); ey = surf(p, ex); dx = Math.abs(f.x - ex);
+      if (dx >= reach || dx >= bd) continue;
+      if (f.y < ey + yAbove || f.y > ey + yBelow) continue;
+      if (s < 0 && f.x > ex + 14) continue;
+      if (s > 0 && f.x < ex - 14) continue;
+      bd = dx; best = {p: p, s: s};
+    }
+  }
+  return best;
+}
+function catchLedge(f, p, side, fromButton){
+  var ex = ledgeEdgeX(p, side);
+  f.ledge = p; f.ledgeSide = side; f.ledgeT = 0;
+  f.vy = 0; f.vx = 0; f.jumps = 0; f.tumble = false; f.rot = 0;
+  f.ground = null; f.onGround = false; f.charging = false; f.atk = null; f.climbing = false;
+  f.x = ex + side * 16; f.y = surf(p, ex) + 112;
+  if (fromButton) snd('grab');
+}
+function startClimb(f){
+  if (!f.ledge || f.climbing) return;
+  f.climbing = true; f.climbT = 0; f.climbDur = 0.92;
+  f.climbLedge = f.ledge; f.climbSide = f.ledgeSide;
+  f.ledge = null; f.vx = 0; f.vy = 0; f.ground = null; f.onGround = false;
+  snd('jump');
+}
+function dropLedge(f){
+  var side = f.ledgeSide || 0;
+  f.ledge = null; f.ledgeCd = 0.45; f.vy = 80; f.vx = side * 40; f.climbing = false;
+}
+function updateClimb(f, dt){
+  var L = f.climbLedge, s = f.climbSide;
+  if (!L){ f.climbing = false; return; }
+  f.climbT += dt;
+  var dur = f.climbDur || 0.92, u = f.climbT / dur;
+  if (u < 0) u = 0; if (u > 1) u = 1;
+  var ex = ledgeEdgeX(L, s), ey = surf(L, ex);
+  var hangX = ex + s * 16, hangY = ey + 112;
+  var midX = ex + s * 10, midY = ey + 78;
+  var lipX = ex - s * 8, lipY = ey + 28;
+  var topX = ex - s * 34, topY = ey;
+  var x, y, a, b;
+  if (u < 0.42){
+    a = u / 0.42; a = a * a * (3 - 2 * a);
+    x = hangX + (midX - hangX) * a; y = hangY + (midY - hangY) * a;
+  } else if (u < 0.78){
+    b = (u - 0.42) / 0.36; b = b * b * (3 - 2 * b);
+    x = midX + (lipX - midX) * b; y = midY + (lipY - midY) * b;
+  } else {
+    b = (u - 0.78) / 0.22; b = b * b * (3 - 2 * b);
+    x = lipX + (topX - lipX) * b; y = lipY + (topY - lipY) * b;
+  }
+  f.x = x; f.y = y; f.vx = 0; f.vy = 0; f.face = -s; f.onGround = false; f.ground = null;
+  if (u >= 1){
+    f.climbing = false; f.climbLedge = null;
+    f.x = topX; f.y = topY; f.ground = L; f.onGround = true; f.jumps = 0; f.vy = 0; f.vx = 0;
+    f.inv = Math.max(f.inv || 0, 0.22); f.squash = 0.1; f.landAge = 0; f.landPow = 0.45;
+    snd('land');
+  }
+}
+function fighterInGrabRange(f){
+  var j, t, dx;
+  for (j = 0; j < G.fighters.length; j++){
+    t = G.fighters[j];
+    if (t === f || t.out || t.respawnT > 0 || t.inv > 0 || t.heldBy || t.holding || t.climbing) continue;
+    dx = (t.x - f.x) * f.face;
+    if (dx > -10 && dx < 78 && Math.abs(t.y - f.y) < 60) return true;
+  }
+  return false;
+}
+function tryButtonLedge(f){
+  var hit = null, p, left, right;
+  if (f.holding || f.ledge || f.climbing) return false;
+  if (!f.onGround) hit = findLedge(f, 64, -16, 145, -700);
+  else if (f.ground && !fighterInGrabRange(f)){
+    p = f.ground; left = p.cx; right = p.cx + p.w;
+    if (f.x - left < 34) hit = {p: p, s: -1};
+    else if (right - f.x < 34) hit = {p: p, s: 1};
+  }
+  if (!hit) return false;
+  catchLedge(f, hit.p, hit.s, true);
+  return true;
+}
+function placeCarried(h, v, sparks){
+  if (!h || !v) return;
+  var dir = h.face || 1, stretch = Math.abs(h.vx || 0) / RUN;
+  if (stretch > 1) stretch = 1;
+  v.x = h.x + dir * (68 + stretch * 26);
+  v.y = h.y + (h.onGround ? Math.abs(Math.sin((h.anim || 0) * 16)) * stretch * 6 : 0);
+  v.vx = h.vx; v.vy = 0; v.face = -dir;
+  v.ground = h.onGround ? h.ground : null; v.onGround = !!h.onGround;
+  v.rot = 0; v.tumble = false;
+  if (sparks && h.onGround && stretch > 0.3 && Math.random() < 0.4){
+    G.parts.push({x: v.x - dir * 12, y: v.y, vx: -dir * rnd(40, 110), vy: rnd(-60, -12), life: 0.22, t: 0, col: 'rgba(230,230,255,.85)', r: rnd(2, 3.5), grav: 320});
   }
 }
 
@@ -660,8 +878,12 @@ function botInput(f, dt){
     b.target = tgt;
     // offstage recovery
     var cx = W / 2, offstage = !f.onGround && !f.ledge && (f.y > 820 || f.x < 200 || f.x > W - 200);
-    if (f.ledge){ w.jump = true; w.y = -1; }
+    if (f.ledge){ w.jump = true; w.y = -1; w.bTap = true; }
+    else if (f.climbing){ /* finish the pull-up */ }
     else if (offstage || (!f.onGround && f.vy > 200 && f.y > 760 && !overAnyPlatform(f.x))){
+      var lip = findLedge(f, 72, -18, 140, -680);
+      if (lip){ w.bTap = true; w.x = lip.s < 0 ? 1 : -1; }
+      else {
       var dir = f.x < cx ? 1 : -1;
       // aim for nearest platform edge
       var best = null, bd = 1e9;
@@ -670,15 +892,17 @@ function botInput(f, dt){
       w.x = Math.random() < D.recover ? dir : 0;
       if (b.jumpCd <= 0 && (f.vy > -100) && Math.random() < D.recover){ w.jump = true; b.jumpCd = 0.32; }
       if (f.item === 'jetpack'){ w.jump = true; }
+      }
     } else if (f.holding){
-      // throw toward nearest edge
+      // drag toward the nearest edge, then throw with A while B stays held
       b.holdT = (b.holdT || 0) + D.react;
-      if (b.holdT > 0.5 + Math.random() * 0.6){
-        var left = f.x < cx;
-        w.x = left ? -1 : 1; if (Math.random() < 0.4) w.y = -1;
-        w.bTap = true; b.holdT = 0;     // release B -> throw (handled below)
-        b.releaseB = true;
-      } else { w.bHold = true; }
+      var left = f.x < cx;
+      w.x = left ? -1 : 1;
+      w.bHold = true;
+      if (b.holdT > 0.55 + Math.random() * 0.5){
+        if (Math.random() < 0.35) w.y = -1;
+        w.aTap = true; b.holdT = 0;
+      }
     } else {
       // item?
       var drop = null, dpd = 1e9;
@@ -697,7 +921,8 @@ function botInput(f, dt){
         if (gy > 90 && f.onGround && f.ground && f.ground.oneWay && Math.abs(gx) < 120 && Math.random() < 0.5){ w.down = true; w.jump = true; }
         if (!b.goingItem && tgt){
           var near = Math.abs(gx) < 100 && Math.abs(gy) < 70;
-          if (near && b.atkCd <= 0){
+          if (near && f.item === 'shotgun' && b.atkCd <= 0 && Math.random() < D.aim){ w.aTap = true; b.atkCd = 0.5; }
+          else if (near && b.atkCd <= 0){
             var r = Math.random();
             if (tgt.atk && r < D.guard){ w.cHold = true; b.guardT = 0.4; }
             else if (r < D.grab && !f.item){ w.bHold = true; b.grabHold = 0.25; }
@@ -707,8 +932,13 @@ function botInput(f, dt){
               else { w.aTap = true; }
               b.atkCd = rnd(0.12, 0.3);
             }
-          } else if (!near && f.item && (f.item === 'pistol' || f.item === 'boomerang' || f.item === 'bomb') && Math.abs(gy) < 120 && Math.abs(gx) < 800 && Math.abs(gx) > 120 && b.atkCd <= 0 && Math.random() < D.aim * 0.6){
-            w.aTap = true; b.atkCd = 0.6;
+          } else if (!near && f.item && (isGun(f.item) || f.item === 'boomerang' || f.item === 'bomb')){
+            var maxR = f.item === 'shotgun' ? 340 : (f.item === 'rocket' ? 760 : 820);
+            var minR = f.item === 'shotgun' ? 70 : (f.item === 'sniper' ? 160 : 110);
+            var yTol = f.item === 'sniper' ? 80 : 140;
+            if (Math.abs(gy) < yTol && Math.abs(gx) < maxR && Math.abs(gx) > minR && b.atkCd <= 0 && Math.random() < D.aim * 0.65){
+              w.aTap = true; w.x = gx >= 0 ? 1 : -1; b.atkCd = f.item === 'ak' ? 0.45 : 0.6;
+            }
           }
           // edge awareness: don't chase off edges when recovering from tumble
         }
@@ -757,9 +987,11 @@ function updateFighter(f, dt){
   if (f.squash > 0) f.squash = Math.max(0, f.squash - dt * 1.6);
   if (f.inv > 0) f.inv -= dt;
   if (f.ledgeCd > 0) f.ledgeCd -= dt;
+  if (f.regrab > 0) f.regrab -= dt;
   if (f.stun > 0) f.stun -= dt;
   if (f.dropT > 0) f.dropT -= dt;
   if (f.comboT > 0){ f.comboT -= dt; if (f.comboT <= 0) f.combo = 0; }
+  if (f.state === 'grabtry'){ f.st -= dt; if (f.st <= 0) f.state = 'idle'; }
 
   // held item timer
   if (f.item){
@@ -779,23 +1011,29 @@ function updateFighter(f, dt){
   // ---- held by someone ----
   if (f.heldBy){
     var h = f.heldBy;
-    f.x = h.x + h.face * 58; f.y = h.y;
-    f.vx = 0; f.vy = 0; f.face = -h.face;
     if (h.out || h.respawnT > 0){ releaseGrab(h, f); }
+    else placeCarried(h, f, false);
     return;
   }
 
-  // ---- ledge ----
+  // ---- climb ----
+  if (f.climbing){
+    updateClimb(f, dt);
+    return;
+  }
+
+  // ---- ledge hang. Up or B starts the pull-up. Down (or away) drops. ----
   if (f.ledge){
     var L = f.ledge;
-    f.x = (f.ledgeSide < 0 ? L.cx : L.cx + L.w) + f.ledgeSide * 14 + 0; f.x += 0;
-    f.y = surf(L, f.ledgeSide < 0 ? L.cx : L.cx + L.w) + 112;
+    var ex = ledgeEdgeX(L, f.ledgeSide);
+    f.x = ex + f.ledgeSide * 16;
+    f.y = surf(L, ex) + 112;
     f.vx = 0; f.vy = 0; f.face = -f.ledgeSide;
     f.ledgeT = (f.ledgeT || 0) + dt;
-    var climb = inp.upP || inp.aP || (inp.x === -f.ledgeSide && f.ledgeT > 0.15);
-    if (climb){ f.x = (f.ledgeSide < 0 ? L.cx : L.cx + L.w) - f.ledgeSide * 30; f.y = surf(L, f.x) ; f.ground = L; f.onGround = true; f.ledge = null; f.jumps = 0; f.inv = Math.max(f.inv, 0.3); }
-    else if ((inp.downP || (inp.x === f.ledgeSide && f.ledgeT > 0.15)) ){ f.ledge = null; f.ledgeCd = 0.4; f.vy = 60; }
-    else if (f.ledgeT > 4){ f.ledge = null; f.ledgeCd = 0.4; }
+    if (inp.upP || inp.bP) startClimb(f);
+    else if (inp.downP || (inp.x === f.ledgeSide && f.ledgeT > 0.18)) dropLedge(f);
+    else if (f.ledgeT > 5) dropLedge(f);
+    if (f.climbing) updateClimb(f, dt);
     return;
   }
 
@@ -813,21 +1051,30 @@ function updateFighter(f, dt){
     inp = f.inp = Object.assign({}, inp, {aP: true});
     f.aBuf = 0;
   }
+  if (inp.bP && !controllable && !f.holding && !f.onGround && !f.ledge && !f.climbing && f.stun < 0.85 && !f.heldBy){
+    if (!(f.item && ITEMS[f.item].kind === 'melee') && !tryPickup(f)) tryButtonLedge(f);
+  }
   if (controllable && !f.guard){
     if (inp.bP){
-      if (f.holding){ /* handled on release */ }
+      if (f.holding){ /* throw is attack, or releasing B */ }
+      else if (f.item && ITEMS[f.item].kind === 'melee'){ /* thrown below */ }
       else if (tryPickup(f)) f.pickedNow = true;
+      else tryButtonLedge(f);
     }
     if (inp.b && !f.holding && !f.bWasHeld && f.bHoldT === undefined) f.bHoldT = 0;
     if (inp.b){
       f.bHoldT = (f.bHoldT || 0) + dt;
-      if (f.bHoldT > 0.18 && !f.holding && f.onGround && !(f.item && ITEMS[f.item].kind === 'melee') && !busy){ tryGrab(f); f.bHoldT = -99; }
+      if (f.bHoldT > 0.18 && !f.holding && f.onGround && !(f.regrab > 0) && !(f.item && ITEMS[f.item].kind === 'melee') && !busy){ tryGrab(f); f.bHoldT = -99; }
     } else f.bHoldT = 0;
     if (!inp.b && f.bPrev && f.holding){ throwHeld(f, inp); }
-    else if (inp.bP && f.holding){ /* keep holding */ }
     if (inp.bP && f.item && ITEMS[f.item].kind === 'melee' && !f.holding && !f.pickedNow){ throwMelee(f); }
     if (inp.bP) f.pickedNow = false;
     f.bPrev = inp.b;
+    if (f.holding && inp.aP){
+      throwHeld(f, inp);
+      f.aBuf = 0;
+      inp = f.inp = Object.assign({}, inp, {aP: false});
+    }
 
     if (f.holding){
       f.holdTime = (f.holdTime || 0) + dt;
@@ -857,15 +1104,19 @@ function updateFighter(f, dt){
     f.bPrev = inp.b;
   }
 
-  // holding someone: carry
-  if (f.holding){
-    var vic = f.holding;
-    vic.x = f.x + f.face * 58; vic.y = f.y;
-  }
+  // holding someone: drag them to the side we are facing (updated again after movement)
 
   // ---- attack timers ----
   if (f.atk){
     f.atk.t += dt;
+    if (f.atk.kind === 'shoot' && f.atk.gun === 'ak' && f.atk.burstLeft > 0 && f.item === 'ak'){
+      f.atk.burstAcc += dt;
+      if (f.atk.burstAcc >= 0.07){
+        f.atk.burstAcc = 0; f.atk.burstLeft--;
+        fireRound(f, 'ak');
+        if (f.item !== 'ak') f.atk.burstLeft = 0;
+      }
+    }
     if (f.atk.kind !== 'throwanim' && f.atk.kind !== 'shoot' && f.atk.kind !== 'toss') resolveMelee(f);
     if (f.atk.t >= f.atk.dur){ f.atk = null; if (f.state === 'attack') f.state = 'idle'; }
   }
@@ -874,7 +1125,7 @@ function updateFighter(f, dt){
   var accel = f.onGround ? ACC_G : ACC_A;
   var wantX = 0;
   if (controllable && !f.guard && !busy && !f.holding) wantX = inp.x;
-  else if (controllable && f.holding) wantX = inp.x * 0.5;
+  else if (controllable && f.holding) wantX = inp.x * 0.78;
   else if (f.guard) wantX = 0;
   if (f.charging && f.onGround) wantX = 0;
   // smooth curves: velocity eases toward its target (exponential), so no instant stop and no long slide
@@ -887,7 +1138,8 @@ function updateFighter(f, dt){
       if (f.onGround && Math.sign(f.vx) !== wantX && Math.abs(f.vx) > 30) rate = 26;          // turn-around without a hitch
       f.vx = easeTo(f.vx, target, rate);
     }
-    if (!busy && !f.holding) f.face = wantX;
+    if (!busy && !f.holding) f.face = wantX > 0 ? 1 : -1;
+    if (f.holding && inp.x) f.face = inp.x > 0 ? 1 : -1;
   } else {
     var dr = f.onGround ? 13 : 1.6;
     if (f.stun > 0 || f.tumble) dr = f.onGround ? 3.2 : 0.6;
@@ -961,23 +1213,16 @@ function updateFighter(f, dt){
   }
   // solid platform sides? main platforms are thick: only tops matter (fighters can pass under / through sides). OK.
 
-  // ---- ledge grab ----
-  if (!f.onGround && !f.ledge && f.vy > -200 && f.ledgeCd <= 0 && f.stun < 0.5 && !f.tumble){
-    var stg = G.stage;
-    for (k = 0; k < stg.plats.length; k++){
-      p = stg.plats[k];
-      for (var s = -1; s <= 1; s += 2){
-        var ex = s < 0 ? p.cx : p.cx + p.w;
-        var ey = surf(p, ex);
-        if (Math.abs(f.x - ex) < 34 && f.y > ey + 10 && f.y < ey + 95 && (s < 0 ? f.x < ex + 10 : f.x > ex - 10)){
-          // don't grab if a platform continues
-          f.ledge = p; f.ledgeSide = s; f.ledgeT = 0; f.vy = 0; f.vx = 0; f.jumps = 0; f.tumble = false;
-          break;
-        }
-      }
-      if (f.ledge) break;
-    }
+  // ---- ledge grab (automatic catch while falling; B also grabs, above) ----
+  if (!f.onGround && !f.ledge && !f.climbing && !f.holding && f.vy > -200 && f.ledgeCd <= 0 && f.stun < 0.5 && !f.tumble){
+    var autoLip = findLedge(f, 34, 10, 95, -200);
+    if (autoLip) catchLedge(f, autoLip.p, autoLip.s, false);
   }
+  if (f.ledge){
+    var lockX = ledgeEdgeX(f.ledge, f.ledgeSide);
+    f.x = lockX + f.ledgeSide * 16; f.y = surf(f.ledge, lockX) + 112; f.vx = 0; f.vy = 0;
+  }
+  if (f.holding) placeCarried(f, f.holding, true);
 
   // tumble rotation
   if (f.tumble){ f.rot += dt * (f.vx >= 0 ? 9 : -9); f.ragPhase += dt * 12; }
@@ -997,7 +1242,7 @@ function ko(f){
   if (f.lastHitBy >= 0 && G.fighters[f.lastHitBy] && f.lastHitBy !== f.i) G.fighters[f.lastHitBy].kos++;
   snd('koCrash'); shake(14);
   burst(clamp(f.x, 20, W - 20), clamp(f.y, 20, H - 20), f.color, 18, 500);
-  f.ledge = null; f.tumble = false; f.atk = null; f.item = null; f.itemT = 0;
+  f.ledge = null; f.climbing = false; f.climbLedge = null; f.tumble = false; f.atk = null; f.item = null; f.itemT = 0;
   if (f.lives <= 0){ f.out = true; floatText(clamp(f.x, 200, W - 200), clamp(f.y - 80, 100, H - 200), f.name + ' OUT', f.color, 40); }
   else { f.respawnT = 1.4; floatText(clamp(f.x, 200, W - 200), clamp(f.y - 80, 100, H - 200), 'KO!', '#ffee00', 52); }
   checkEnd();
@@ -1425,6 +1670,26 @@ function buildLedge(dst, f){
   dst.f2[0] += s2 * 7; dst.k2[0] += s2 * 4;
   dst.hd[1] += Math.sin(t * 3) * 1.2;
 }
+function buildClimb(dst, f){
+  var u = (f.climbT || 0) / (f.climbDur || 0.92);
+  if (u < 0) u = 0; if (u > 1) u = 1;
+  if (u < 0.42) lerpPoseInto(dst, POSES.ledge, POSES.climb1, u / 0.42);
+  else if (u < 0.78) lerpPoseInto(dst, POSES.climb1, POSES.climb2, (u - 0.42) / 0.36);
+  else lerpPoseInto(dst, POSES.climb2, POSES.climb3, (u - 0.78) / 0.22);
+  var sh = Math.sin(u * 22) * (1 - u) * 1.8;
+  dst.hd[0] += sh; dst.hp[1] += Math.abs(sh) * 0.6;
+}
+function buildDragged(dst, f){
+  copyPoseInto(dst, POSES.dragged);
+  var h = f.heldBy, spd = h ? Math.abs(h.vx || 0) : 0, w = spd / 320;
+  if (w > 1) w = 1;
+  var step = Math.sin((f.anim || 0) * 14);
+  dst.f1[0] -= w * 12; dst.f2[0] -= w * 7;
+  dst.f1[1] += Math.abs(step) * w * 5;
+  dst.hd[0] -= w * 7; dst.h1[0] += 3;
+  dst.k1[1] -= Math.abs(step) * 5 * w;
+  dst.k2[1] -= Math.abs(step) * 3 * w;
+}
 function buildGuard(dst, f){
   copyPoseInto(dst, POSES.guard);
   var b = Math.sin((f.anim || 0) * 2.5) * 1.4;
@@ -1495,7 +1760,8 @@ function buildAttack(dst, f){
 }
 function buildPoseInto(dst, f){
   poseBufs();
-  if (f.heldBy){ buildHit(dst, f, 0.55); return; }
+  if (f.heldBy){ buildDragged(dst, f); return; }
+  if (f.climbing){ buildClimb(dst, f); return; }
   if (f.ledge){ buildLedge(dst, f); return; }
   if (f.guard){ buildGuard(dst, f); return; }
   if (f.holding || f.state === 'grabtry'){ buildGrab(dst, f); return; }
@@ -1531,7 +1797,7 @@ function presentPose(f, target){
     f._off = blankPose();
     return f.visPose;
   }
-  tc = (f.atk || f.charging || f.stun > 0.04) ? 0.011 : 0.032;
+  tc = (f.atk || f.charging || f.stun > 0.04 || f.climbing) ? 0.012 : 0.032;
   a = 1 - Math.exp(-dt / tc);
   for (i = 0; i < PKEYS.length; i++){
     k = PKEYS[i];
@@ -1721,7 +1987,20 @@ function drawProjs(alpha){
   for (var i = 0; i < G.projs.length; i++){
     var p = G.projs[i], x = lerp(p.px, p.x, alpha), y = lerp(p.py, p.y, alpha);
     if (p.type === 'bullet'){ g.fillStyle = '#ffee00'; g.save(); g.translate(x, y); g.rotate(Math.atan2(p.vy, p.vx)); g.fillRect(-12, -3, 24, 6); g.restore(); }
-    else drawItemIcon(g, p.type, x, y, 0.5, p.rot);
+    else if (p.type === 'pellet'){ g.fillStyle = '#ffb020'; g.beginPath(); g.arc(x, y, 4.5, 0, TAU); g.fill(); }
+    else if (p.type === 'sniper'){
+      g.save(); g.translate(x, y); g.rotate(Math.atan2(p.vy, p.vx));
+      g.fillStyle = '#e8fbff'; g.fillRect(-26, -2, 52, 4); g.fillStyle = '#7ee0ff'; g.fillRect(-10, -3.5, 18, 7); g.restore();
+    } else if (p.type === 'rocket'){
+      g.save(); g.translate(x, y); g.rotate(Math.atan2(p.vy, p.vx));
+      var flick = 10 + Math.sin((p.age || 0) * 42) * 7;
+      g.fillStyle = '#ff6a1a'; g.beginPath(); g.moveTo(-18, -6); g.lineTo(-20 - flick, 0); g.lineTo(-18, 6); g.fill();
+      g.fillStyle = '#ffe56a'; g.beginPath(); g.moveTo(-16, -3); g.lineTo(-16 - flick * 0.5, 0); g.lineTo(-16, 3); g.fill();
+      g.fillStyle = '#d5d8e0'; g.fillRect(-16, -6, 30, 12);
+      g.fillStyle = '#3e4a30'; g.fillRect(-2, -7, 12, 14);
+      g.fillStyle = '#ff4b3b'; g.beginPath(); g.moveTo(14, -6); g.lineTo(28, 0); g.lineTo(14, 6); g.closePath(); g.fill();
+      g.restore();
+    } else drawItemIcon(g, p.type, x, y, 0.5, p.rot);
   }
 }
 function drawParts(){
@@ -1904,14 +2183,14 @@ function drawHelp(){
   rr(g, 260, 90, 1400, 900, 30, '#322d78');
   text('HOW TO PLAY', W / 2, 170, 54, '#ffee00', 'center');
   var lines = [
-    'Move: left / right.   Up = jump (press again in the air = double jump).   Down + Up on a thin platform = drop through.',
-    'Fall past a platform edge to grab the ledge. Up or toward the stage = climb.',
-    'A: tap = punch. Tap quickly again = 2nd punch, then a kick. Hold A = charged big kick.',
-    'B: tap = pick up a nearby item. Hold B = grab a fighter, then press a direction to throw.',
-    'Holding a bat, sword or pan: B throws it once for a big hit, then it is gone.',
+    'Move: left / right. Up = jump (again in the air = double jump). Down + Up on a thin platform = drop through.',
+    'Beside a ledge in the air, B grabs it. Falling past an edge also catches. Up or B climbs. Down lets go.',
+    'A: punch, punch, kick. Hold A = big kick. While grabbing someone, A throws them the way the arrow points.',
+    'B: tap picks up an item. Hold B grabs a fighter and left / right drags them. No arrow throws the way you face.',
+    'Bat, sword or pan: A swings, B throws it once. Shield blocks hits. Jetpack: hold Up in the air.',
+    'Guns: pistol, AK-47 burst, shotgun spread, sniper shot, missile launcher. Rockets explode. Ammo is limited.',
     'C: hold to guard. Blocks punches. Grabs and weapons break your guard unless you hold a shield.',
-    'Damage % makes knockback stronger. Lose a life when knocked off the stage. 3 lives. Last one standing wins.',
-    'Weapons and power-ups drop by parachute crate at random. 30 s limit: held items and unclaimed drops vanish after 30 s.'
+    'Damage % makes knockback stronger. Off the stage loses a life. 3 lives. Crates last 30 s. Last one standing wins.'
   ];
   for (var i = 0; i < lines.length; i++) text(lines[i], 320, 240 + i * 48, 23, '#e6e2ff', 'left', 600);
   text('KEYBOARD', 320, 650, 28, '#ffee00');
