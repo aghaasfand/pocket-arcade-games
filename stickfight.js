@@ -111,23 +111,20 @@ function blendPose(a, b, t){
 }
 function line(g, a, b, w, c){ g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
 
-/* pose smoothing */
-var poseClock = performance.now();
+/* pose smoothing is applied in presentPose (see motion animation below) */
 function smoothPose(f){
-  var target = fighterPose(f);
-  var attack = f.atk || f.stun > 0 || f.charging || f.guard;
-  if (!f.dispPose || attack){ f.dispPose = blendPose(target, target, 0); f.poseAt = poseClock; return target; }
-  var now = performance.now(), dt = Math.min(0.05, Math.max(0, (now - (f.poseAt || now)) / 1000)); f.poseAt = now;
-  var k = 1 - Math.exp(-dt / 0.045);   // ~100 ms to settle
-  f.dispPose = blendPose(f.dispPose, target, k);
-  return f.dispPose;
+  return visualPose(f);
 }
 /* Draw a stick person. o: x,y feet, scale, color, pose (object), face, rot, alpha, item (fn), shine */
 function drawStick(o){
   var p = o.pose, c = o.color, s = o.scale || 1;
   g.save();
   g.globalAlpha = o.alpha == null ? 1 : o.alpha;
-  g.translate(o.x, o.y); g.rotate(o.rot || 0);
+  g.translate(o.x, o.y);
+  var piv = o.pivot || 0;
+  if (piv) g.translate(0, piv);
+  g.rotate(o.rot || 0);
+  if (piv) g.translate(0, -piv);
   var sq = o.squash || 0;
   g.scale(s * (o.face || 1) * (1 + sq * 0.6), s * (1 - sq));
   var pass, w;
@@ -204,7 +201,8 @@ function heldItemDrawer(f){
     if (k === 'shield'){ drawItemIcon(gg, 'shield', 30, -62, 0.62, 0); return; }
     if (k === 'jetpack'){ return; }
     var hx = p.h1[0], hy = p.h1[1];
-    var rot = f.atk && f.atk.kind === 'swing' ? lerp(-2.2, 0.9, clamp(f.atk.t / f.atk.dur, 0, 1)) : -0.9;
+    var rot = -0.9;
+    if (f.atk && f.atk.kind === 'swing') rot = swingItemRot(f.atk.t, f.atk.dur);
     drawItemIcon(gg, k, hx + 6, hy - 4, 0.55, rot);
   };
 }
@@ -281,6 +279,9 @@ function placeFighter(f, fromTop){
   f.ledge = null; f.dmg = 0; f.jumps = 0; f.inv = fromTop ? 2.2 : 2.5; f.respawnT = 0; f.guard = false; f.charging = false;
   f.item = null; f.itemT = 0; f.jetting = false;
   f.face = f.x < W / 2 ? 1 : -1;
+  f.flipAge = -1; f.landAge = 9; f.landPow = 0; f.skid = 0; f.trail = 0; f.leanSm = 0; f.landKick = 0;
+  f._mi = 0; f.dispPose = null; f.visPose = null; f._sec = null; f._off = null; f._spin = 0; f._pivot = 0;
+  f.gait = Math.random();
 }
 
 function startRound(stageIdx){
@@ -954,6 +955,7 @@ function updateFighter(f, dt){
       } else f.vy = 0;
       f.rot = 0;
       if (!f.tumble || f.onGround) f.squash = clamp(impact / 1400, 0.06, 0.2);
+      if (f.onGround && !f.tumble) f.landKick = impact;
       if (impact > 500) snd('land');
     }
   }
@@ -980,6 +982,8 @@ function updateFighter(f, dt){
   // tumble rotation
   if (f.tumble){ f.rot += dt * (f.vx >= 0 ? 9 : -9); f.ragPhase += dt * 12; }
   else f.rot = 0;
+
+  tickMotion(f, dt, inp);
 
   // ---- KO ----
   if (f.y > H + 140 || f.x < -160 || f.x > W + 160 || f.y < -900){
@@ -1124,26 +1128,531 @@ function drawBackgroundMenu(){
 }
 var menuT = 0;
 
-function fighterPose(f){
-  var t = f.anim;
-  if (f.heldBy) return POSES.hit;
-  if (f.ledge) return POSES.ledge;
-  if (f.guard) return POSES.guard;
-  if (f.holding) return POSES.grab;
-  if (f.state === 'grabtry') return POSES.grab;
-  if (f.charging) return f.chargeT > 0.3 ? POSES.charge : POSES.windup;
-  if (f.atk){
-    var k = f.atk.kind;
-    if (k === 'swing') return f.atk.t < 0.1 ? POSES.swing : POSES.swing2;
-    if (k === 'throwanim' || k === 'toss') return POSES.grab;
-    if (k === 'shoot') return POSES.punch2;
-    return POSES[ATTACKS[k].pose];
+/* ---------------- motion animation (visual only) ----------------
+   Run is a 6-step cycle. Air, landing, skid and attacks are separate poses.
+   Hit timing, speeds and hurtboxes are unchanged. */
+var scratch = null, scratchB = null;
+var _ft = [0, 0], _ftb = [0, 0], _j = [0, 0, 0, 0];
+var LEG_KEYS = [
+  [24, 0],
+  [4, 0],
+  [-18, -5],
+  [-26, -8],
+  [14, -26],
+  [22, -6]
+];
+var ARM_ANG = [-1.45, -0.55, 0.2, 1.45, 0.55, -0.4];
+function P(hd, nk, hp, h1, h2, f1, f2, k1, k2, e1, e2){
+  return {hd: hd, nk: nk, hp: hp, h1: h1, h2: h2, f1: f1, f2: f2, k1: k1, k2: k2, e1: e1, e2: e2};
+}
+var TUCK = P([2, -104], [1, -90], [0, -52], [16, -116], [-18, -112], [12, -30], [-14, -26], [18, -46], [-8, -42], [10, -104], [-12, -100]);
+var APEX = P([1, -100], [0, -86], [0, -48], [24, -98], [-22, -96], [12, -10], [-14, -8], [14, -32], [-12, -30], [14, -90], [-12, -88]);
+var FALL = P([-5, -98], [-2, -84], [0, -48], [48, -78], [-50, -76], [16, -4], [-18, -4], [10, -26], [-12, -26], [28, -84], [-30, -82]);
+var HOVER = P([2, -98], [1, -84], [0, -46], [18, -72], [-20, -74], [14, -8], [-12, -6], [12, -28], [-10, -26], [12, -78], [-14, -80]);
+var STRETCH = P([0, -114], [0, -98], [0, -54], [14, -104], [-16, -102], [6, 0], [-6, 0], [4, -32], [-4, -32], [10, -100], [-10, -98]);
+var ATK = {
+  punch1: {
+    wind: P([-6, -96], [-4, -82], [-2, -44], [-22, -78], [12, -64], [4, 0], [-16, -1], [0, -20], [-12, -26], [-10, -88], [4, -70]),
+    strike: P([9, -95], [7, -81], [4, -46], [54, -64], [-8, -62], [18, 0], [-12, 0], [12, -22], [-8, -24], [32, -72], [-2, -68]),
+    rec: P([2, -98], [1, -84], [1, -46], [28, -62], [-6, -58], [14, 0], [-12, 0], [10, -24], [-8, -24], [18, -70], [-2, -66])
+  },
+  punch2: {
+    wind: P([-4, -100], [-2, -86], [-1, -46], [-16, -62], [8, -80], [6, -1], [-14, 0], [2, -22], [-10, -24], [-6, -74], [2, -84]),
+    strike: P([8, -94], [6, -80], [5, -46], [56, -50], [-10, -72], [20, 0], [-10, 0], [14, -22], [-6, -24], [34, -56], [-4, -76]),
+    rec: P([2, -97], [1, -83], [1, -46], [26, -56], [0, -66], [14, 0], [-12, 0], [10, -24], [-8, -24], [16, -64], [0, -70])
+  },
+  kick: {
+    wind: P([-8, -94], [-4, -80], [-2, -42], [26, -70], [16, -56], [-30, -20], [-4, 0], [-14, -40], [0, -20], [16, -78], [8, -64]),
+    strike: P([-10, -90], [-6, -78], [2, -44], [-22, -80], [-28, -58], [54, -46], [-12, 0], [32, -42], [-8, -22], [-10, -84], [-18, -64]),
+    rec: P([-2, -96], [-1, -83], [0, -46], [-4, -66], [-10, -58], [24, -12], [-10, 0], [16, -30], [-6, -24], [4, -74], [-4, -66])
+  },
+  bigkick: {
+    wind: P([-10, -88], [-6, -76], [0, -40], [-26, -58], [-18, -50], [-6, -2], [-24, -10], [0, -18], [-16, -32], [-16, -66], [-10, -56]),
+    strike: P([-16, -84], [-12, -72], [2, -40], [-32, -74], [-36, -52], [66, -68], [-14, 0], [38, -54], [-8, -20], [-18, -82], [-24, -60]),
+    rec: P([-4, -94], [-2, -82], [0, -46], [-10, -64], [-14, -56], [30, -18], [-12, 0], [18, -32], [-8, -24], [-2, -72], [-8, -64])
+  },
+  swing: {
+    wind: P([-4, -98], [-3, -84], [-2, -46], [-22, -102], [-12, -92], [6, 0], [-16, -2], [2, -24], [-12, -26], [-10, -94], [-2, -88]),
+    strike: P([10, -92], [7, -78], [5, -46], [50, -54], [34, -68], [18, 0], [-10, 0], [12, -22], [-6, -24], [30, -74], [18, -80]),
+    rec: P([6, -96], [4, -82], [2, -46], [34, -34], [18, -48], [12, 0], [-8, 0], [8, -24], [-4, -24], [22, -50], [12, -58])
+  },
+  shoot: {
+    wind: P([-2, -98], [-1, -84], [0, -46], [-8, -70], [6, -64], [10, 0], [-12, 0], [6, -24], [-8, -24], [0, -78], [2, -68]),
+    strike: P([6, -96], [4, -82], [2, -46], [48, -68], [-4, -64], [14, 0], [-12, 0], [10, -24], [-8, -24], [28, -74], [0, -68]),
+    rec: P([2, -97], [1, -83], [0, -46], [24, -66], [-2, -60], [12, 0], [-12, 0], [8, -24], [-8, -24], [14, -72], [0, -66])
+  },
+  toss: {
+    wind: P([-2, -97], [-1, -83], [0, -46], [10, -88], [6, -78], [8, 0], [-12, 0], [6, -24], [-8, -24], [6, -86], [2, -80]),
+    strike: P([6, -94], [4, -80], [2, -46], [46, -70], [36, -64], [16, 0], [-10, 0], [10, -24], [-6, -24], [26, -76], [20, -72]),
+    rec: P([2, -97], [1, -83], [0, -46], [22, -64], [12, -60], [12, 0], [-12, 0], [8, -24], [-8, -24], [14, -70], [6, -66])
+  },
+  throwanim: {
+    wind: P([2, -97], [1, -83], [0, -46], [20, -78], [18, -68], [10, 0], [-12, 0], [6, -24], [-8, -24], [12, -80], [10, -72]),
+    strike: P([8, -94], [6, -80], [4, -46], [48, -66], [42, -58], [18, 0], [-8, 0], [12, -22], [-4, -24], [28, -72], [24, -66]),
+    rec: P([2, -97], [1, -83], [0, -46], [24, -64], [16, -60], [12, 0], [-12, 0], [8, -24], [-8, -24], [14, -70], [8, -66])
   }
-  if (f.stun > 0) return POSES.hit;
-  if (!f.onGround) return POSES.jump;
-  if (Math.abs(f.vx) > 40){ var ph = (t * 9) % 2; return ph < 1 ? blendPose(POSES.run, POSES.run2, ph) : blendPose(POSES.run2, POSES.run, ph - 1); }
-  var bob = Math.sin(t * 3) * 1.5;
-  var p = blendPose(POSES.idle, POSES.idle, 0); p.hd = [0, -98 + bob]; return p;
+};
+function blankPose(){
+  var o = {}, i;
+  for (i = 0; i < PKEYS.length; i++) o[PKEYS[i]] = [0, 0];
+  return o;
+}
+function poseBufs(){ if (!scratch){ scratch = blankPose(); scratchB = blankPose(); } }
+function copyPoseInto(dst, src){
+  var i, k;
+  for (i = 0; i < PKEYS.length; i++){ k = PKEYS[i]; dst[k][0] = src[k][0]; dst[k][1] = src[k][1]; }
+  return dst;
+}
+function lerpPoseInto(dst, a, b, t){
+  var u = t, i, k, x, y;
+  if (u < 0) u = 0; else if (u > 1) u = 1;
+  for (i = 0; i < PKEYS.length; i++){
+    k = PKEYS[i];
+    x = a[k][0] + (b[k][0] - a[k][0]) * u;
+    y = a[k][1] + (b[k][1] - a[k][1]) * u;
+    dst[k][0] = x; dst[k][1] = y;
+  }
+  return dst;
+}
+function dropBody(pose, dy){
+  var keys = ['hd', 'nk', 'hp', 'e1', 'h1', 'e2', 'h2', 'k1', 'k2'], i;
+  for (i = 0; i < keys.length; i++) pose[keys[i]][1] += dy;
+}
+function rotateUpper(pose, ang){
+  if (!ang) return;
+  var c = Math.cos(ang), s = Math.sin(ang), i, keys = ['nk', 'hd', 'e1', 'h1', 'e2', 'h2'];
+  var hx = pose.hp[0], hy = pose.hp[1], p, x, y;
+  for (i = 0; i < keys.length; i++){
+    p = pose[keys[i]];
+    x = p[0] - hx; y = p[1] - hy;
+    p[0] = hx + x * c - y * s;
+    p[1] = hy + x * s + y * c;
+  }
+}
+function sample2(out, keys, phase){
+  var n = keys.length;
+  var x = phase - Math.floor(phase);
+  if (x < 0) x += 1;
+  x *= n;
+  var i = x | 0;
+  if (i >= n) i = n - 1;
+  if (i < 0) i = 0;
+  var j = i + 1; if (j >= n) j = 0;
+  var u = x - i;
+  u = u * u * (3 - 2 * u);
+  var a = keys[i], b = keys[j];
+  out[0] = a[0] + (b[0] - a[0]) * u;
+  out[1] = a[1] + (b[1] - a[1]) * u;
+  return out;
+}
+function sampleN(arr, phase){
+  var n = arr.length;
+  var x = phase - Math.floor(phase);
+  if (x < 0) x += 1;
+  x *= n;
+  var i = x | 0;
+  if (i >= n) i = n - 1;
+  if (i < 0) i = 0;
+  var j = i + 1; if (j >= n) j = 0;
+  var u = x - i;
+  u = u * u * (3 - 2 * u);
+  return arr[i] + (arr[j] - arr[i]) * u;
+}
+function runBob(phase){
+  var step = phase * 2;
+  step = step - Math.floor(step);
+  var x = (step - 0.18) * Math.PI / 0.42;
+  var d = Math.cos(x);
+  if (d < 0) d = 0;
+  return d;
+}
+function ikJoint(joint, ax, ay, tx, ty, l1, l2, pole){
+  var dx = tx - ax, dy = ty - ay;
+  var d0 = Math.sqrt(dx * dx + dy * dy);
+  var maxL = (l1 + l2) * 1.14;
+  var minL = Math.abs(l1 - l2) + 1;
+  if (d0 < 0.001){ dx = 0; dy = minL; d0 = minL; }
+  var d = d0;
+  if (d0 > maxL){ dx = dx * maxL / d0; dy = dy * maxL / d0; d = maxL; tx = ax + dx; ty = ay + dy; }
+  else if (d0 < minL){ dx = dx * minL / d0; dy = dy * minL / d0; d = minL; tx = ax + dx; ty = ay + dy; }
+  var inv = 1 / d;
+  var ux = dx * inv, uy = dy * inv;
+  var cosA = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d);
+  if (cosA > 1) cosA = 1; else if (cosA < -1) cosA = -1;
+  var sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  if (pole < 0) sinA = -sinA;
+  var px = -uy, py = ux;
+  joint[0] = ax + (ux * cosA + px * sinA) * l1;
+  joint[1] = ay + (uy * cosA + py * sinA) * l1;
+  joint[2] = tx; joint[3] = ty;
+  return joint;
+}
+function placeArm(dst, ek, hk, neck, ang){
+  var reach = 34;
+  var hx = neck[0] + Math.sin(ang) * reach;
+  var hy = neck[1] + Math.cos(ang) * reach;
+  var mx = neck[0] + (hx - neck[0]) * 0.52;
+  var my = neck[1] + (hy - neck[1]) * 0.52;
+  var dx = hx - neck[0], dy = hy - neck[1];
+  var len = Math.sqrt(dx * dx + dy * dy) || 1;
+  var px = -dy / len, py = dx / len;
+  if (py > 0){ px = -px; py = -py; }
+  dst[ek][0] = mx + px * 8;
+  dst[ek][1] = my + py * 8;
+  dst[hk][0] = hx;
+  dst[hk][1] = hy;
+}
+function swingItemRot(t, dur){
+  var D = ATTACKS.swing, hit0 = D.hit0, hit1 = D.hit1, u, u3;
+  if (t <= hit0){ u = hit0 > 0 ? t / hit0 : 1; u = u * u; return lerp(-2.25, 0.2, u); }
+  if (t <= hit1) return lerp(0.2, 0.65, (t - hit0) / (hit1 - hit0));
+  u3 = (t - hit1) / ((dur - hit1) > 0.001 ? (dur - hit1) : 1);
+  if (u3 < 0) u3 = 0; if (u3 > 1) u3 = 1;
+  u3 = 1 - (1 - u3) * (1 - u3);
+  return lerp(0.65, 1.2, u3);
+}
+function buildIdle(dst, t){
+  copyPoseInto(dst, POSES.idle);
+  var s = Math.sin(t * 2.05), c = Math.cos(t * 2.05);
+  var breathe = Math.sin(t * 2.7) * 1.25;
+  dst.hp[0] += s * 6;
+  dst.hp[1] += Math.abs(s) * 1.1;
+  dst.nk[0] += -s * 3.2;
+  dst.nk[1] += breathe * 0.75;
+  dst.hd[0] += -s * 4.5;
+  dst.hd[1] += breathe;
+  dst.h1[0] += -s * 3.5;
+  dst.h2[0] += -s * 3.5;
+  dst.h1[1] += c * 1.6;
+  dst.h2[1] += -c * 1.4;
+  dst.e1[0] += -s * 2;
+  dst.e2[0] += -s * 2;
+  dst.e1[1] += c * 0.8;
+  dst.e2[1] += -c * 0.8;
+  if (s >= 0){
+    dst.k2[1] -= s * 5; dst.k2[0] += s * 3; dst.f2[1] -= s * 1.5; dst.f1[0] += s * 1.5;
+  } else {
+    var a = -s;
+    dst.k1[1] -= a * 5; dst.k1[0] -= a * 3; dst.f1[1] -= a * 1.5; dst.f2[0] -= a * 1.5;
+  }
+}
+function buildRun(dst, f){
+  var phase = f.gait || 0;
+  var bob = runBob(phase);
+  var hipY = -49 + bob * 11;
+  var hipX = Math.sin(phase * TAU) * 2.2;
+  var nk = [hipX + 4, hipY - 36];
+  var hd = [nk[0] + 1.5, nk[1] - 15];
+  dst.hp[0] = hipX; dst.hp[1] = hipY;
+  dst.nk[0] = nk[0]; dst.nk[1] = nk[1];
+  dst.hd[0] = hd[0]; dst.hd[1] = hd[1];
+  sample2(_ft, LEG_KEYS, phase);
+  sample2(_ftb, LEG_KEYS, phase + 0.5);
+  ikJoint(_j, hipX, hipY, hipX + _ft[0], _ft[1], 24, 24, -1);
+  dst.k1[0] = _j[0]; dst.k1[1] = _j[1]; dst.f1[0] = _j[2]; dst.f1[1] = _j[3];
+  ikJoint(_j, hipX, hipY, hipX + _ftb[0], _ftb[1], 24, 24, -1);
+  dst.k2[0] = _j[0]; dst.k2[1] = _j[1]; dst.f2[0] = _j[2]; dst.f2[1] = _j[3];
+  placeArm(dst, 'e1', 'h1', nk, sampleN(ARM_ANG, phase));
+  placeArm(dst, 'e2', 'h2', nk, sampleN(ARM_ANG, phase + 0.5));
+  rotateUpper(dst, f.leanSm || 0);
+}
+function buildSkid(dst, f){
+  dst.hp[0] = -8; dst.hp[1] = -38;
+  dst.nk[0] = -6; dst.nk[1] = -74;
+  dst.hd[0] = -4; dst.hd[1] = -90;
+  dst.h1[0] = 26; dst.h1[1] = -64; dst.e1[0] = 12; dst.e1[1] = -72;
+  dst.h2[0] = -18; dst.h2[1] = -60; dst.e2[0] = -12; dst.e2[1] = -70;
+  dst.f1[0] = 34; dst.f1[1] = 0; dst.k1[0] = 16; dst.k1[1] = -16;
+  dst.f2[0] = 12; dst.f2[1] = 0; dst.k2[0] = 2; dst.k2[1] = -14;
+  var wob = Math.sin((f.anim || 0) * 36) * clamp(Math.abs(f.vx || 0) / 450, 0, 1) * 1.4;
+  dst.hd[0] += wob; dst.h1[1] += wob; dst.h2[1] -= wob;
+  rotateUpper(dst, -0.38);
+}
+function landFactor(f){
+  var age = f.landAge;
+  if (age == null || age > 0.58 || age < 0) return 0;
+  return Math.exp(-age * 4.0) * Math.cos(age * 8.6) * (f.landPow == null ? 1 : f.landPow);
+}
+function buildGround(dst, f){
+  var spd = Math.abs(f.vx || 0);
+  var runW = (spd - 30) / 160;
+  if (runW < 0) runW = 0; else if (runW > 1) runW = 1;
+  var sk = f.skid || 0;
+  if (sk < 0) sk = 0; else if (sk > 1) sk = 1;
+  buildIdle(dst, f.anim || 0);
+  if (runW > 0.001){ buildRun(scratchB, f); lerpPoseInto(dst, dst, scratchB, runW); }
+  if (sk > 0.03){ buildSkid(scratchB, f); lerpPoseInto(dst, dst, scratchB, sk); }
+  var lk = landFactor(f);
+  if (lk > 0.04){
+    var cw = lk * (1 - runW * 0.72) * (1 - sk * 0.45);
+    if (cw > 1) cw = 1;
+    if (cw > 0.03) lerpPoseInto(dst, dst, POSES.crouch, cw);
+    var dip = lk * (runW > sk ? runW : 0) * 9;
+    if (dip > 0.4) dropBody(dst, dip);
+  } else if (lk < -0.04){
+    var sw = -lk; if (sw > 1) sw = 1;
+    lerpPoseInto(dst, dst, STRETCH, sw * (1 - runW * 0.45));
+  }
+}
+function buildAir(dst, f){
+  var vy = f.vy || 0, air = vy / 820, flipping, lean;
+  if (air < -1) air = -1; else if (air > 1) air = 1;
+  flipping = f.flipAge >= 0 && f.flipAge < 0.5;
+  if (flipping) copyPoseInto(dst, TUCK);
+  else if (f.jetting){
+    if (air < 0) lerpPoseInto(dst, HOVER, TUCK, -air);
+    else copyPoseInto(dst, HOVER);
+  } else if (air < 0) lerpPoseInto(dst, APEX, TUCK, -air);
+  else lerpPoseInto(dst, APEX, FALL, air);
+  lean = f.leanSm || 0;
+  if (flipping) lean *= 0.15;
+  rotateUpper(dst, lean);
+}
+function buildHit(dst, f, stun){
+  copyPoseInto(dst, POSES.hit);
+  var w = stun > 0.45 ? 1 : stun / 0.45, s;
+  if (w < 0) w = 0;
+  dst.hd[0] -= 8 * w; dst.nk[0] -= 4 * w;
+  dst.h1[0] -= 6 * w; dst.h2[0] -= 8 * w; dst.h1[1] -= 4 * w;
+  s = Math.sin((f.anim || 0) * 26) * w * 4;
+  dst.h1[1] += s; dst.h2[0] += s * 0.5; dst.f1[0] += s * 0.35;
+}
+function buildLedge(dst, f){
+  copyPoseInto(dst, POSES.ledge);
+  var t = f.ledgeT || 0;
+  var s = Math.sin(t * 2.6), s2 = Math.sin(t * 2.6 + 1.4);
+  dst.f1[0] += s * 9; dst.f1[1] += s * s * 3; dst.k1[0] += s * 5;
+  dst.f2[0] += s2 * 7; dst.k2[0] += s2 * 4;
+  dst.hd[1] += Math.sin(t * 3) * 1.2;
+}
+function buildGuard(dst, f){
+  copyPoseInto(dst, POSES.guard);
+  var b = Math.sin((f.anim || 0) * 2.5) * 1.4;
+  dst.hd[1] += b; dst.nk[1] += b * 0.55;
+  dst.h1[1] += b * 0.8; dst.h2[1] += b * 0.7;
+  dst.hp[0] += Math.sin((f.anim || 0) * 1.7) * 1.5;
+}
+function buildGrab(dst, f){
+  copyPoseInto(dst, POSES.grab);
+  var s = Math.sin((f.anim || 0) * 2.2) * 1.5;
+  dst.hd[1] += s; dst.h1[0] += 2 + s; dst.h2[0] += 2; dst.hp[0] += s * 0.4;
+  if (f.onGround && Math.abs(f.vx || 0) > 40){
+    var step = Math.sin((f.gait || 0) * TAU);
+    dst.f1[0] += step * 8; dst.f2[0] -= step * 8;
+    dst.k1[0] += step * 4; dst.k2[0] -= step * 4;
+    dst.hp[1] += Math.abs(step) * 2;
+  }
+  rotateUpper(dst, (f.leanSm || 0) * 0.45);
+}
+function nextAtkKind(f){
+  if (f.chargeT >= 0.3) return 'bigkick';
+  if (f.combo === 1) return 'punch2';
+  if (f.combo === 2) return 'kick';
+  return 'punch1';
+}
+function buildCharge(dst, f){
+  var kind = nextAtkKind(f);
+  var wind = (ATK[kind] || ATK.punch1).wind;
+  var u = f.chargeT >= 0.3 ? 1 : (f.chargeT || 0) / 0.1;
+  if (u > 1) u = 1; if (u < 0) u = 0;
+  u = 1 - (1 - u) * (1 - u);
+  buildIdle(dst, f.anim || 0);
+  lerpPoseInto(dst, dst, wind, u);
+  if (f.chargeT > 0.3){
+    var sh = Math.sin((f.anim || 0) * 32) * Math.min(1, (f.chargeT - 0.3) * 1.6) * 1.5;
+    dst.hd[0] += sh; dst.h1[1] += sh;
+  }
+}
+function buildAttack(dst, f){
+  var k = f.atk.kind;
+  var pack = ATK[k] || ATK.punch1;
+  var D = ATTACKS[k];
+  var hit0 = D ? D.hit0 : 0.05, hit1 = D ? D.hit1 : 0.14;
+  var dur = f.atk.dur || (D ? D.dur : 0.28);
+  var t = f.atk.t || 0, u, u2, u3, jab, span;
+  if (t < 0) t = 0;
+  if (t < hit0){
+    u = hit0 > 0.001 ? t / hit0 : 1;
+    lerpPoseInto(dst, pack.wind, pack.strike, u * u);
+  } else if (t <= hit1){
+    copyPoseInto(dst, pack.strike);
+    span = hit1 - hit0; if (span < 0.001) span = 1;
+    u2 = (t - hit0) / span;
+    jab = Math.sin(u2 * Math.PI) * 5;
+    if (k === 'kick' || k === 'bigkick'){ dst.f1[0] += jab * 1.4; dst.k1[0] += jab * 0.7; dst.hd[0] -= jab * 0.2; }
+    else { dst.h1[0] += jab; dst.e1[0] += jab * 0.65; dst.hd[0] += jab * 0.22; dst.hp[0] += jab * 0.12; }
+  } else {
+    span = dur - hit1; if (span < 0.001) span = 1;
+    u3 = (t - hit1) / span;
+    if (u3 < 0) u3 = 0; if (u3 > 1) u3 = 1;
+    u3 = 1 - (1 - u3) * (1 - u3);
+    lerpPoseInto(dst, pack.strike, pack.rec, u3);
+  }
+  if (!f.onGround){
+    if (k === 'kick' || k === 'bigkick'){ dst.f2[1] -= 10; dst.k2[1] -= 8; dst.h1[1] -= 6; dst.h2[1] -= 6; }
+    else { dst.f1[1] -= 12; dst.f2[1] -= 10; dst.k1[1] -= 8; dst.k2[1] -= 7; }
+  }
+}
+function buildPoseInto(dst, f){
+  poseBufs();
+  if (f.heldBy){ buildHit(dst, f, 0.55); return; }
+  if (f.ledge){ buildLedge(dst, f); return; }
+  if (f.guard){ buildGuard(dst, f); return; }
+  if (f.holding || f.state === 'grabtry'){ buildGrab(dst, f); return; }
+  if (f.charging){ buildCharge(dst, f); return; }
+  if (f.atk){ buildAttack(dst, f); return; }
+  if (f.stun > 0){ buildHit(dst, f, f.stun); return; }
+  if (!f.onGround){ buildAir(dst, f); return; }
+  buildGround(dst, f);
+}
+function applySpin(f){
+  f._spin = 0; f._pivot = 0;
+  if (f.flipAge >= 0 && !f.onGround && !f.tumble && !(f.stun > 0) && !f.atk){
+    var u = f.flipAge / 0.46;
+    if (u < 0) u = 0; else if (u > 1) u = 1;
+    var e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+    f._spin = -e * TAU;
+    f._pivot = -50;
+  }
+}
+function presentPose(f, target){
+  var dt, now, a, i, k, tc, snapArm, snapLeg, vx, vy, gain, cap, ox, oy, tx, ty, s, tr;
+  if (f._adt != null) dt = f._adt;
+  else {
+    now = performance.now();
+    dt = Math.min(0.05, Math.max(0.001, (now - (f.poseAt || now)) / 1000));
+    f.poseAt = now;
+  }
+  if (dt < 0.001) dt = 0.001;
+  if (!f.dispPose){
+    f.dispPose = blankPose(); copyPoseInto(f.dispPose, target);
+    f.visPose = blankPose(); copyPoseInto(f.visPose, target);
+    f._sec = blankPose(); copyPoseInto(f._sec, target);
+    f._off = blankPose();
+    return f.visPose;
+  }
+  tc = (f.atk || f.charging || f.stun > 0.04) ? 0.011 : 0.032;
+  a = 1 - Math.exp(-dt / tc);
+  for (i = 0; i < PKEYS.length; i++){
+    k = PKEYS[i];
+    f.dispPose[k][0] += (target[k][0] - f.dispPose[k][0]) * a;
+    f.dispPose[k][1] += (target[k][1] - f.dispPose[k][1]) * a;
+  }
+  snapArm = snapLeg = false;
+  if (f.atk){
+    if (f.atk.kind === 'kick' || f.atk.kind === 'bigkick') snapLeg = true;
+    else snapArm = true;
+  }
+  if (!f.visPose) f.visPose = blankPose();
+  for (i = 0; i < PKEYS.length; i++){
+    k = PKEYS[i];
+    vx = (target[k][0] - f._sec[k][0]) / dt;
+    vy = (target[k][1] - f._sec[k][1]) / dt;
+    f._sec[k][0] = target[k][0];
+    f._sec[k][1] = target[k][1];
+    gain = 0.003; cap = 2.5;
+    if (k === 'h1' || k === 'h2'){ gain = 0.01; cap = 6; }
+    else if (k === 'f1' || k === 'f2'){ gain = 0.006; cap = 3.5; }
+    else if (k === 'e1' || k === 'e2' || k === 'k1' || k === 'k2'){ gain = 0.007; cap = 4; }
+    else if (k === 'hd'){ gain = 0.006; cap = 3.5; }
+    if (snapArm && (k === 'h1' || k === 'e1' || k === 'hd' || k === 'nk')) gain = 0;
+    if (snapLeg && (k === 'f1' || k === 'k1' || k === 'hd')) gain = 0;
+    ox = f._off[k][0]; oy = f._off[k][1];
+    tx = clamp(-vx * gain, -cap, cap);
+    ty = clamp(-vy * gain, -cap, cap);
+    s = 1 - Math.exp(-dt * 14);
+    ox += (tx - ox) * s; oy += (ty - oy) * s;
+    f._off[k][0] = ox; f._off[k][1] = oy;
+    f.visPose[k][0] = f.dispPose[k][0] + ox;
+    f.visPose[k][1] = f.dispPose[k][1] + oy;
+  }
+  if (!f.atk && !f.charging){
+    tr = (f.trail || 0) * 8;
+    if (tr > 8) tr = 8; else if (tr < -8) tr = -8;
+    f.visPose.h1[0] += tr; f.visPose.h2[0] += tr * 0.9;
+    f.visPose.e1[0] += tr * 0.45; f.visPose.e2[0] += tr * 0.45;
+    f.visPose.hd[0] -= tr * 0.3;
+    f.visPose.f1[0] += tr * (f.onGround ? 0.18 : 0.35);
+    f.visPose.f2[0] += tr * (f.onGround ? 0.18 : 0.35);
+  }
+  if (f.onGround && !f.atk){
+    if (f.visPose.f1[1] > 1.5) f.visPose.f1[1] = 1.5;
+    if (f.visPose.f2[1] > 1.5) f.visPose.f2[1] = 1.5;
+  }
+  return f.visPose;
+}
+function visualPose(f){
+  poseBufs();
+  buildPoseInto(scratch, f);
+  applySpin(f);
+  return presentPose(f, scratch);
+}
+function tickMotion(f, dt, inp){
+  var ix, face, localV, push, ax, localAx, trailT, spd, busyPose, skidT, rate, leanT, pow;
+  if (!f._mi){
+    f._mi = 1;
+    f._og = !!f.onGround;
+    if (f.gait == null) f.gait = Math.random();
+    if (f.trail == null) f.trail = 0;
+    if (f.skid == null) f.skid = 0;
+    if (f.leanSm == null) f.leanSm = 0;
+    if (f.flipAge == null) f.flipAge = -1;
+    if (f.landAge == null) f.landAge = 9;
+    if (f.landPow == null) f.landPow = 0;
+    f._pvx = f.vx; f._pj = f.jumps || 0;
+    return;
+  }
+  ix = inp ? (inp.x || 0) : 0;
+  face = f.face || 1;
+  localV = (f.vx || 0) * face;
+  push = ix * face;
+  ax = ((f.vx || 0) - (f._pvx || 0)) / (dt > 0.0001 ? dt : 0.0001);
+  f._pvx = f.vx;
+  localAx = ax * face;
+  trailT = -localAx / 8500;
+  if (trailT > 1) trailT = 1; else if (trailT < -1) trailT = -1;
+  f.trail += (trailT - f.trail) * Math.min(1, dt * 10);
+  spd = Math.abs(f.vx || 0);
+  busyPose = f.atk || f.guard || f.charging || f.ledge || f.heldBy;
+  skidT = 0;
+  if (f.onGround && !busyPose && !f.holding){
+    if (localV > 140 && push <= 0) skidT = (localV - 140) / 260;
+    else if (localV < -60) skidT = (-localV) / 200;
+    if (skidT > 1) skidT = 1; if (skidT < 0) skidT = 0;
+  }
+  f.skid += (skidT - f.skid) * Math.min(1, dt * 16);
+  if (f.onGround && spd > 28 && !busyPose && f.skid < 0.72){
+    rate = 1.25 + 2.25 * clamp(spd / 470, 0, 1.25);
+    f.gait += dt * rate;
+    if (f.gait > 400) f.gait -= 400;
+  }
+  leanT = 0;
+  if (!f.onGround){
+    leanT = localV / 820;
+    if (leanT > 0.48) leanT = 0.48; else if (leanT < -0.36) leanT = -0.36;
+  } else if (skidT > 0.12) leanT = -0.08 * skidT;
+  else if (spd > 45){
+    leanT = 0.11;
+    if (push > 0 && localV < 300) leanT += 0.18 * (1 - localV / 300);
+    if (localAx > 400) leanT += clamp(localAx / 18000, 0, 0.12);
+  }
+  if (leanT > 0.55) leanT = 0.55; else if (leanT < -0.55) leanT = -0.55;
+  f.leanSm += (leanT - f.leanSm) * Math.min(1, dt * 9);
+  if ((f.jumps || 0) === 2 && f._pj !== 2) f.flipAge = 0;
+  else if (f.flipAge >= 0){
+    f.flipAge += dt;
+    if (f.flipAge > 0.58 || f.onGround) f.flipAge = -1;
+  }
+  if (f.onGround && f.flipAge >= 0) f.flipAge = -1;
+  f._pj = f.jumps || 0;
+  if (f.onGround && !f._og){
+    f.landAge = 0;
+    pow = (f.landKick || 320) / 980;
+    if (pow < 0.28) pow = 0.28; if (pow > 1) pow = 1;
+    f.landPow = pow;
+  } else if (f.landAge < 2) f.landAge += dt;
+  f._og = !!f.onGround;
+  f.landKick = 0;
 }
 
 function drawFighter(f, alpha){
@@ -1166,8 +1675,10 @@ function drawFighter(f, alpha){
     var rot = 0;
     if (f.ground && f.ground.deck && G.stage.rock && f.onGround) rot = stageAngle(alpha);
     var sq = f.squash || 0;
-    if (sq > 0){ g.save(); }
-    drawStick({x: x, y: y, scale: S, color: f.color, pose: smoothPose(f), face: f.face, rot: rot, alpha: alphaV, item: itemFn, squash: sq});
+    if ((f.landAge == null ? 9 : f.landAge) < 0.42) sq *= 0.42;
+    var pose = smoothPose(f);
+    var spin = f._spin || 0;
+    drawStick({x: x, y: y, scale: S, color: f.color, pose: pose, face: f.face, rot: rot + spin, pivot: spin ? (f._pivot || 0) : 0, alpha: alphaV, item: itemFn, squash: sq});
   }
   // guard bubble
   if (f.guard){ g.strokeStyle = f.item === 'shield' ? 'rgba(159,211,255,.95)' : 'rgba(200,220,255,.7)'; g.lineWidth = f.item === 'shield' ? 6 : 4; g.fillStyle = 'rgba(159,211,255,.13)';
@@ -1364,11 +1875,26 @@ function drawMenu(){
   button(x, 400, 600, 78, 'VS COMPUTER', G.menuIdx === 0, 'fighters  ◀ ' + G.total + ' ▶');
   button(x, 496, 600, 78, 'MULTIPLAYER', G.menuIdx === 1, '◀ bots: ' + G.diff.toUpperCase() + ' ▶');
   button(x, 592, 600, 78, 'HOW TO PLAY', G.menuIdx === 2);
-  // fighters on the roof
-  var cols = COLORS, poses = ['kick', 'idle', 'guard', 'swing', 'run'];
+  // fighters on the roof — idle sway, run cycle, and a slow kick so the title isn't a still
+  var cols = COLORS;
   for (var i = 0; i < 5; i++){
     var fx = [200, 380, 1560, 1720, 1400][i];
-    drawStick({x: fx, y: 780, scale: 1.25, color: cols[i], pose: POSES[poses[i]], face: i < 2 ? 1 : -1, item: i === 3 ? function(gg, p){ drawItemIcon(gg, 'bat', p.h1[0] + 6, p.h1[1] - 30, 0.6, -0.3); } : null});
+    var face = i < 2 ? 1 : -1;
+    var pose, item = null;
+    if (i === 3){
+      pose = POSES.swing;
+      item = function(gg, p){ drawItemIcon(gg, 'bat', p.h1[0] + 6, p.h1[1] - 30, 0.6, -0.3); };
+    } else {
+      var df = decor(i, face);
+      df.atk = null; df.guard = false; df.charging = false; df.onGround = true; df.vy = 0; df.skid = 0; df.stun = 0;
+      df.ledge = null; df.heldBy = null; df.holding = null; df.jetting = false; df.tumble = false; df.anim = menuT;
+      if (i === 0){ var durK = 0.36; df.atk = {kind: 'kick', t: (menuT * 0.55) % durK, dur: durK}; df.vx = 0; df.leanSm = 0.04; }
+      else if (i === 2){ df.guard = true; df.vx = 0; df.leanSm = 0; }
+      else if (i === 4){ df.vx = 470; df.gait = menuT * 3.4; df.leanSm = 0.14; }
+      else { df.vx = 0; df.leanSm = 0; }
+      pose = visualPose(df);
+    }
+    drawStick({x: fx, y: 780, scale: 1.25, color: cols[i], pose: pose, face: face, item: item});
   }
   text('▲▼ choose    ◀▶ fighters / bot difficulty    Enter / F = OK    M mute    Esc back to games', W / 2, 1040, 22, '#cfc9ff', 'center', 700);
   if (G.showHelp) drawHelp();
@@ -1407,7 +1933,10 @@ function drawLobby(){
     if (G.lobby[s]){
       var col = COLORS[joined];
       g.strokeStyle = col; g.lineWidth = 5; g.beginPath(); g.ellipse(x, 722, 52, 13, 0, 0, TAU); g.stroke();
-      drawStick({x: x, y: 720, scale: 1.25, color: col, pose: POSES.idle, face: 1});
+      var lf = decor(s, 1);
+      lf.atk = null; lf.guard = false; lf.charging = false; lf.onGround = true; lf.vx = 0; lf.vy = 0; lf.skid = 0; lf.leanSm = 0; lf.stun = 0;
+      lf.ledge = null; lf.heldBy = null; lf.holding = null; lf.jetting = false; lf.tumble = false; lf.anim = G.lobbyT || 0;
+      drawStick({x: x, y: 720, scale: 1.25, color: col, pose: visualPose(lf), face: 1});
       text('P' + (s + 1) + (joined === 0 ? ' · host' : ''), x, 810, 26, col, 'center');
       joined++;
     } else {
@@ -1441,7 +1970,15 @@ function drawOver(){
   var w = G.winner;
   text('WINNER!', W / 2, 190, 120, '#fff', 'center');
   text(w ? w.name.toUpperCase() : 'DRAW', W / 2, 260, 48, w ? w.color : '#fff', 'center');
-  if (w) drawStick({x: W / 2, y: 640, scale: 2.4, color: w.color, pose: POSES.taunt, face: 1});
+  if (w){
+    var wf = decor(9, 1);
+    wf.atk = null; wf.guard = false; wf.charging = false; wf.onGround = true; wf.vx = 0; wf.vy = 0; wf.skid = 0; wf.leanSm = 0; wf.stun = 0;
+    wf.ledge = null; wf.heldBy = null; wf.holding = null; wf.jetting = false; wf.tumble = false; wf.anim = G.stageT || 0;
+    var tp = visualPose(wf);
+    var lift = 30 + Math.sin((G.stageT || 0) * 3.2) * 4;
+    tp.h1[1] -= lift; tp.h2[1] -= lift; tp.e1[1] -= lift * 0.62; tp.e2[1] -= lift * 0.62; tp.hd[1] -= 3;
+    drawStick({x: W / 2, y: 640, scale: 2.4, color: w.color, pose: tp, face: 1});
+  }
   rr(g, W / 2 - 260, 640, 520, 26, 13, '#463c8c');
   // scoreboard
   var arr = G.fighters.slice().sort(function(a, b){ return (b.lives - a.lives) || (b.kos - a.kos); });
@@ -1507,6 +2044,26 @@ if (DEMO){ setupDemo(); startRound(qs.stage != null ? +qs.stage : null); }
 else { G.scene = 'menu'; if (Sound.setScene) Sound.setScene('menu'); }
 if (document.fonts && document.fonts.load) document.fonts.load('800 40px Oxanium');
 requestAnimationFrame(frame);
+
+var decorGuys = null;
+function decor(i, face){
+  var n, f;
+  if (!decorGuys){
+    decorGuys = [];
+    for (n = 0; n < 10; n++){
+      decorGuys.push({
+        anim: 0, gait: Math.random(), face: 1, vx: 0, vy: 0, onGround: true,
+        leanSm: 0, skid: 0, landAge: 9, landPow: 0, flipAge: -1, stun: 0,
+        atk: null, guard: false, charging: false, holding: null, heldBy: null,
+        ledge: null, state: 'idle', jetting: false, trail: 0, jumps: 0,
+        tumble: false, chargeT: 0, combo: 0
+      });
+    }
+  }
+  f = decorGuys[i];
+  f.face = face || 1;
+  return f;
+}
 
 /* debug / test hooks */
 SF.G = G;
